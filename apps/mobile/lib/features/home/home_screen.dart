@@ -32,7 +32,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, String> _balances = {};
   List<Map<String, dynamic>> _transactions = [];
   Map<String, dynamic> _overview = {};
-  Map<String, dynamic> _overview = {};
 
   @override
   void initState() {
@@ -59,7 +58,6 @@ class _HomeScreenState extends State<HomeScreen> {
       final userData = results[0] as Map<String, dynamic>;
       final economyData = results[1] as Map<String, dynamic>;
       final history = results[2] as List<Map<String, dynamic>>;
-      final overview = results[3] as Map<String, dynamic>;
       final overview = results[3] as Map<String, dynamic>;
       final user = userData['user'];
       final rows = economyData['balances'];
