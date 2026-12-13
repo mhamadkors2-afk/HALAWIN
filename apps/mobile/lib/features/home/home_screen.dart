@@ -1,20 +1,100 @@
 import 'package:flutter/material.dart';
 
+import '../../core/auth/neon_auth_service.dart';
+
 class HalawinPalette {
   static const Color plum = Color(0xFF81245F);
   static const Color gold = Color(0xFFC69A45);
+  static const Color ivory = Color(0xFFFFFBF6);
+  static const Color ink = Color(0xFF2D2430);
 }
 
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, this.onSignOut});
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    required this.authService,
+    this.onSignOut,
+  });
 
+  final NeonAuthService authService;
   final Future<void> Function()? onSignOut;
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _selectedIndex = 0;
+  bool _loading = true;
+  String? _error;
+  String _displayName = 'عضو هلا وين';
+  String _email = '';
+  Map<String, String> _balances = {};
+  List<Map<String, dynamic>> _transactions = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAccount();
+  }
+
+  Future<void> _loadAccount() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final results = await Future.wait([
+        widget.authService.getCurrentUser(),
+        widget.authService.getEconomyBalances(),
+        widget.authService.getEconomyTransactions(),
+      ]);
+      final userData = results[0] as Map<String, dynamic>;
+      final economyData = results[1] as Map<String, dynamic>;
+      final history = results[2] as List<Map<String, dynamic>>;
+      final user = userData['user'];
+      final rows = economyData['balances'];
+      final balances = <String, String>{};
+      if (rows is List) {
+        for (final row in rows.whereType<Map>()) {
+          final code = row['unit_code']?.toString();
+          if (code != null) balances[code] = row['balance']?.toString() ?? '0';
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _displayName = user is Map
+            ? (user['display_name'] ?? user['auth_name'] ?? 'عضو هلا وين').toString()
+            : 'عضو هلا وين';
+        _email = user is Map ? (user['email'] ?? '').toString() : '';
+        _balances = balances;
+        _transactions = history;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'تعذر تحميل بيانات الحساب الآن. اسحب للأسفل لإعادة المحاولة.';
+      });
+    }
+  }
+
+  String _balance(String code) => _balances[code] ?? '0';
+
+  @override
   Widget build(BuildContext context) {
+    final pages = [
+      _homePage(),
+      _discoverPage(),
+      _rewardsPage(),
+      _accountPage(),
+    ];
     return Scaffold(
+      backgroundColor: HalawinPalette.ivory,
       appBar: AppBar(
         backgroundColor: Colors.white,
+        elevation: 0,
         title: const Text(
           'HALAWIN',
           style: TextStyle(
@@ -24,95 +104,27 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
         actions: [
-          if (onSignOut != null)
-            IconButton(
-              tooltip: 'تسجيل الخروج',
-              onPressed: onSignOut,
-              icon: const Icon(Icons.logout_rounded),
-            ),
           IconButton(
-            tooltip: 'الإشعارات',
-            onPressed: () {},
-            icon: const Icon(Icons.notifications_none_rounded),
+            tooltip: 'تحديث البيانات',
+            onPressed: _loading ? null : _loadAccount,
+            icon: const Icon(Icons.refresh_rounded),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [HalawinPalette.plum, Color(0xFF4E1A45)],
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-              ),
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'PLAY • CONNECT • WIN',
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(
-                    color: HalawinPalette.gold,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-                SizedBox(height: 12),
-                Text(
-                  'عالمك للترفيه والجوائز',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 23,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(height: 6),
-                Text(
-                  'اكتشف الفعاليات والتحديات والمكافآت في مكان واحد.',
-                  style: TextStyle(color: Colors.white70, height: 1.5),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
-          const Text(
-            'اكتشف هلا وين',
-            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          const Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              _FeatureTile(icon: Icons.emoji_events_rounded, title: 'المسابقات'),
-              _FeatureTile(icon: Icons.casino_rounded, title: 'عجلة الجوائز'),
-              _FeatureTile(icon: Icons.radio_rounded, title: 'الراديو'),
-              _FeatureTile(icon: Icons.graphic_eq_rounded, title: 'الغرفة المباشرة'),
-              _FeatureTile(icon: Icons.stars_rounded, title: 'المكافآت'),
-              _FeatureTile(icon: Icons.account_balance_wallet_rounded, title: 'المحفظة'),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'نسخة التأسيس\n'
-                'يتم حالياً تجهيز الحسابات والخدمات الأساسية. ستظهر الميزات تدريجياً بعد اكتمال الاختبار.',
-                style: TextStyle(height: 1.6),
-              ),
-            ),
-          ),
-        ],
+      body: RefreshIndicator(
+        color: HalawinPalette.plum,
+        onRefresh: _loadAccount,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          child: pages[_selectedIndex],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: 0,
+        backgroundColor: Colors.white,
+        indicatorColor: HalawinPalette.plum.withOpacity(.12),
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_rounded), label: 'الرئيسية'),
           NavigationDestination(icon: Icon(Icons.explore_rounded), label: 'اكتشف'),
@@ -122,33 +134,263 @@ class HomeScreen extends StatelessWidget {
       ),
     );
   }
-}
 
-class _FeatureTile extends StatelessWidget {
-  const _FeatureTile({required this.icon, required this.title});
+  Widget _homePage() => ListView(
+        key: const ValueKey('home'),
+        padding: const EdgeInsets.all(18),
+        children: [
+          _heroCard(),
+          const SizedBox(height: 16),
+          if (_error != null) _errorCard(),
+          _sectionTitle('رصيدك في هلا وين', 'أرصدة داخلية غير نقدية'),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: _balanceCard('المحفظة', _balance('WALLET'), Icons.account_balance_wallet_rounded)),
+            const SizedBox(width: 10),
+            Expanded(child: _balanceCard('النقاط', _balance('POINTS'), Icons.stars_rounded)),
+            const SizedBox(width: 10),
+            Expanded(child: _balanceCard('التوكنز', _balance('TOKENS'), Icons.token_rounded)),
+          ]),
+          const SizedBox(height: 22),
+          _sectionTitle('اكتشف هلا وين', 'الترفيه والتواصل والجوائز'),
+          const SizedBox(height: 10),
+          _featureGrid(),
+          const SizedBox(height: 18),
+          _statusTile(Icons.graphic_eq_rounded, 'الغرفة المباشرة', 'الغرفة الرسمية مغلقة حالياً', 'مغلقة'),
+          const SizedBox(height: 10),
+          _statusTile(Icons.radio_rounded, 'إذاعة هلا وين', 'سيظهر البث عند تفعيله من الإدارة', 'غير مفعّلة'),
+          const SizedBox(height: 20),
+        ],
+      );
 
-  final IconData icon;
-  final String title;
+  Widget _discoverPage() => ListView(
+        key: const ValueKey('discover'),
+        padding: const EdgeInsets.all(18),
+        children: [
+          _sectionTitle('اكتشف', 'مساحات هلا وين'),
+          const SizedBox(height: 14),
+          _largeFeature(Icons.emoji_events_rounded, 'المسابقات', 'تابع المسابقات والفعاليات القادمة.', 'قيد التجهيز'),
+          _largeFeature(Icons.casino_rounded, 'عجلة الجوائز', 'تجربة ترفيهية وفق قواعد عادلة ومعلنة.', 'قيد التجهيز'),
+          _largeFeature(Icons.radio_rounded, 'الراديو', 'برامج صوتية وجدول بث من إدارة المنصة.', 'غير مفعّل'),
+          _largeFeature(Icons.graphic_eq_rounded, 'الغرفة المباشرة', 'غرفة رسمية؛ النشر الصوتي للإدارة فقط في مرحلة الإطلاق.', 'مغلقة'),
+          _largeFeature(Icons.task_alt_rounded, 'المهام اليومية', 'أنشطة ومهام تمنح نقاط مكافآت غير نقدية.', 'قيد التجهيز'),
+        ],
+      );
 
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: (MediaQuery.sizeOf(context).width - 48) / 2,
-      child: Card(
-        elevation: 1,
+  Widget _rewardsPage() => ListView(
+        key: const ValueKey('rewards'),
+        padding: const EdgeInsets.all(18),
+        children: [
+          _sectionTitle('المكافآت والمحفظة', 'الأرصدة الحالية وسجل الحركة'),
+          const SizedBox(height: 12),
+          _balanceCard('نقاط المكافآت', _balance('POINTS'), Icons.stars_rounded, wide: true),
+          const SizedBox(height: 10),
+          _balanceCard('توكنز المنصة', _balance('TOKENS'), Icons.token_rounded, wide: true),
+          const SizedBox(height: 10),
+          _balanceCard('المحفظة الداخلية', _balance('WALLET'), Icons.account_balance_wallet_rounded, wide: true),
+          const SizedBox(height: 22),
+          _sectionTitle('آخر الحركات', 'أحدث 20 حركة مسجلة'),
+          const SizedBox(height: 8),
+          if (_loading)
+            const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
+          else if (_transactions.isEmpty)
+            _emptyCard('لا توجد حركات مسجلة حتى الآن.')
+          else
+            ..._transactions.map(_transactionTile),
+          const SizedBox(height: 20),
+          const Text(
+            'الأرصدة في هذه المرحلة داخلية وغير قابلة للسحب النقدي أو التحويل إلى أموال حقيقية.',
+            style: TextStyle(color: Colors.black54, height: 1.5, fontSize: 12),
+          ),
+        ],
+      );
+
+  Widget _accountPage() => ListView(
+        key: const ValueKey('account'),
+        padding: const EdgeInsets.all(18),
+        children: [
+          _sectionTitle('حسابي', 'إعدادات الحساب والجلسة'),
+          const SizedBox(height: 14),
+          Card(
+            color: Colors.white,
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(children: [
+                const CircleAvatar(
+                  radius: 28,
+                  backgroundColor: Color(0xFF81245F),
+                  child: Icon(Icons.person_rounded, color: Colors.white, size: 30),
+                ),
+                const SizedBox(width: 14),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_displayName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 4),
+                  Text(_email, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                ])),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _settingsTile(Icons.verified_user_outlined, 'أمان الحساب', 'تسجيل الدخول محمي عبر Neon Auth'),
+          _settingsTile(Icons.language_rounded, 'اللغة', 'العربية'),
+          _settingsTile(Icons.info_outline_rounded, 'عن HALAWIN', 'PLAY • CONNECT • WIN'),
+          const SizedBox(height: 18),
+          OutlinedButton.icon(
+            onPressed: widget.onSignOut,
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('تسجيل الخروج'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: HalawinPalette.plum,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
+      );
+
+  Widget _heroCard() => Container(
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [HalawinPalette.plum, Color(0xFF4E1A45)],
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+          ),
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [BoxShadow(color: HalawinPalette.plum.withOpacity(.18), blurRadius: 18, offset: const Offset(0, 8))],
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('PLAY • CONNECT • WIN', textDirection: TextDirection.ltr,
+              style: TextStyle(color: HalawinPalette.gold, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+          const SizedBox(height: 12),
+          Text('أهلاً $_displayName', style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          const Text('عالمك للترفيه والتواصل والجوائز.', style: TextStyle(color: Colors.white70, height: 1.5)),
+          const SizedBox(height: 16),
+          Row(children: [
+            const Icon(Icons.stars_rounded, color: HalawinPalette.gold, size: 20),
+            const SizedBox(width: 7),
+            Text('نقاطك: ${_balance('POINTS')}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+          ]),
+        ]),
+      );
+
+  Widget _sectionTitle(String title, String subtitle) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: HalawinPalette.ink)),
+          const SizedBox(height: 3),
+          Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+        ],
+      );
+
+  Widget _balanceCard(String title, String amount, IconData icon, {bool wide = false}) => Card(
         color: Colors.white,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 19, horizontal: 12),
-          child: Column(
+          padding: EdgeInsets.all(wide ? 16 : 12),
+          child: Row(
             children: [
-              Icon(icon, size: 29, color: HalawinPalette.plum),
-              const SizedBox(height: 9),
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+              Icon(icon, color: HalawinPalette.plum, size: wide ? 25 : 21),
+              SizedBox(width: wide ? 12 : 7),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: TextStyle(fontSize: wide ? 14 : 11, color: Colors.black54)),
+                const SizedBox(height: 4),
+                Text(_loading ? '…' : amount, style: TextStyle(fontWeight: FontWeight.w900, fontSize: wide ? 20 : 16, color: HalawinPalette.plum)),
+              ])),
             ],
           ),
         ),
+      );
+
+  Widget _featureGrid() {
+    const features = [
+      (Icons.emoji_events_rounded, 'المسابقات'),
+      (Icons.casino_rounded, 'عجلة الجوائز'),
+      (Icons.radio_rounded, 'الراديو'),
+      (Icons.graphic_eq_rounded, 'الغرفة المباشرة'),
+      (Icons.task_alt_rounded, 'المهام'),
+      (Icons.card_giftcard_rounded, 'الهدايا'),
+    ];
+    return GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      crossAxisSpacing: 10,
+      mainAxisSpacing: 10,
+      childAspectRatio: 1.8,
+      children: features.map((item) => Card(
+        color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            Icon(item.$1, color: HalawinPalette.plum, size: 26),
+            const SizedBox(width: 9),
+            Expanded(child: Text(item.$2, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+          ]),
+        ),
+      )).toList(),
+    );
+  }
+
+  Widget _statusTile(IconData icon, String title, String subtitle, String status) => Card(
+        color: Colors.white,
+        child: ListTile(
+          leading: Icon(icon, color: HalawinPalette.plum, size: 28),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Text(subtitle),
+          trailing: Text(status, style: const TextStyle(color: HalawinPalette.plum, fontSize: 11, fontWeight: FontWeight.bold)),
+        ),
+      );
+
+  Widget _largeFeature(IconData icon, String title, String description, String status) => Card(
+        color: Colors.white,
+        margin: const EdgeInsets.only(bottom: 11),
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          leading: CircleAvatar(backgroundColor: HalawinPalette.plum.withOpacity(.1),
+              child: Icon(icon, color: HalawinPalette.plum)),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          subtitle: Padding(padding: const EdgeInsets.only(top: 5), child: Text(description)),
+          trailing: Text(status, style: const TextStyle(fontSize: 10, color: HalawinPalette.plum)),
+        ),
+      );
+
+  Widget _transactionTile(Map<String, dynamic> row) {
+    final side = row['side']?.toString() ?? '';
+    final amount = row['amount']?.toString() ?? '0';
+    final unit = row['unit_code']?.toString() ?? '';
+    final incoming = side == 'credit';
+    return Card(
+      color: Colors.white,
+      child: ListTile(
+        leading: Icon(incoming ? Icons.south_west_rounded : Icons.north_east_rounded,
+            color: incoming ? Colors.green : Colors.deepOrange),
+        title: Text('${incoming ? '+' : '-'}$amount $unit',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(row['source_type']?.toString() ?? 'حركة داخلية'),
       ),
     );
   }
-}
 
+  Widget _settingsTile(IconData icon, String title, String subtitle) => Card(
+        color: Colors.white,
+        child: ListTile(
+          leading: Icon(icon, color: HalawinPalette.plum),
+          title: Text(title),
+          subtitle: Text(subtitle),
+        ),
+      );
+
+  Widget _emptyCard(String message) => Card(
+        color: Colors.white,
+        child: Padding(padding: const EdgeInsets.all(18), child: Text(message, textAlign: TextAlign.center)),
+      );
+
+  Widget _errorCard() => Card(
+        color: const Color(0xFFFFF0EC),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Text(_error!, style: const TextStyle(color: Color(0xFF9D3A27))),
+        ),
+      );
+}
