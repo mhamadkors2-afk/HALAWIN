@@ -30,7 +30,7 @@
 - GitHub repository: https://github.com/mhamadkors2-afk/HALAWIN
 
 ## Status
-Repository initialized. The application code, database schema, authentication, and deployment have not yet been implemented. See [docs/architecture.md](docs/architecture.md) and [docs/roadmap.md](docs/roadmap.md).
+Foundation in progress: Flutter mobile shell, React admin shell, Hono API starter, Neon Managed Better Auth, and the first identity/admin database migration are in place. The API build has passed CI once; the admin and Android builds are being validated. No public deployment or production release has been completed. See [docs/architecture.md](docs/architecture.md) and [docs/roadmap.md](docs/roadmap.md).
 
 ## Non-goals for the first release
 - Cash withdrawals or cash-equivalent rewards.
