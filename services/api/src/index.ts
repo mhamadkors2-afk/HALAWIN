@@ -189,6 +189,84 @@ app.get('/api/v1/admin/me', async (c) => {
   }
 });
 
+
+app.post('/api/v1/admin/bootstrap/claim-first-owner', async (c) => {
+  if (!pool || !jwks || !authBaseUrl) {
+    return c.json({ error: 'service_not_configured' }, 503);
+  }
+
+  const ownerEmail = process.env.HALAWIN_OWNER_EMAIL?.trim().toLowerCase();
+  if (!ownerEmail) return c.json({ error: 'bootstrap_disabled' }, 404);
+
+  const authorization = c.req.header('Authorization');
+  const token = authorization?.startsWith('Bearer ')
+    ? authorization.slice('Bearer '.length)
+    : '';
+  if (!token) return c.json({ error: 'unauthorized' }, 401);
+
+  let userId: string;
+  try {
+    const { payload } = await jwtVerify(token, jwks, { issuer: authBaseUrl });
+    if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
+    userId = payload.sub;
+  } catch {
+    return c.json({ error: 'unauthorized' }, 401);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('halawin:first-owner-bootstrap'))");
+
+    const account = await client.query(
+      'SELECT email, "emailVerified" FROM neon_auth."user" WHERE id = $1::uuid FOR UPDATE',
+      [userId],
+    );
+
+    if (account.rowCount !== 1 ||
+        String(account.rows[0].email).toLowerCase() !== ownerEmail ||
+        account.rows[0].emailVerified !== true) {
+      await client.query('ROLLBACK');
+      return c.json({ error: 'owner_identity_not_verified' }, 403);
+    }
+
+    const existing = await client.query(
+      `SELECT 1
+       FROM public.admin_user_roles ur
+       JOIN public.admin_roles r ON r.id = ur.role_id
+       WHERE r.code = 'super_admin'
+       LIMIT 1`,
+    );
+
+    if (existing.rowCount > 0) {
+      await client.query('ROLLBACK');
+      return c.json({ error: 'first_owner_already_claimed' }, 409);
+    }
+
+    await client.query(
+      `INSERT INTO public.admin_user_roles (user_id, role_id)
+       SELECT $1::uuid, id FROM public.admin_roles
+       WHERE code = 'super_admin'
+       ON CONFLICT DO NOTHING`,
+      [userId],
+    );
+    await client.query(
+      `INSERT INTO public.audit_logs (actor_user_id, action_code, target_type, target_id)
+       VALUES ($1::uuid, 'admin.bootstrap_first_owner', 'user', $1)`,
+      [userId],
+    );
+
+    await client.query('COMMIT');
+    return c.json({ success: true, role: 'super_admin' });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    console.error('First owner bootstrap failed', error);
+    return c.json({ error: 'bootstrap_failed' }, 500);
+  } finally {
+    client.release();
+  }
+});
+
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
 app.onError((error, c) => {
   console.error('HALAWIN API error', error);
