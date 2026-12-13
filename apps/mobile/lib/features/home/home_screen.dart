@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../../core/auth/neon_auth_service.dart';
 
 class HalawinPalette {
-  static const Color plum = Color(0xFF81245F);
-  static const Color gold = Color(0xFFC69A45);
-  static const Color ivory = Color(0xFFFFFBF6);
-  static const Color ink = Color(0xFF2D2430);
+  static const Color plum = Color(0xFF7548E8);
+  static const Color gold = Color(0xFFFFB547);
+  static const Color ivory = Color(0xFFF6F5FB);
+  static const Color ink = Color(0xFF211D31);
 }
 
 class HomeScreen extends StatefulWidget {
@@ -99,9 +99,10 @@ class _HomeScreenState extends State<HomeScreen> {
       _accountPage(),
     ];
     return Scaffold(
-      backgroundColor: HalawinPalette.ivory,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
         title: const Text(
           'HALAWIN',
@@ -129,8 +130,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       bottomNavigationBar: NavigationBar(
-        backgroundColor: Colors.white,
-        indicatorColor: HalawinPalette.plum.withOpacity(.12),
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        indicatorColor: Theme.of(context).colorScheme.primary.withValues(alpha: .14),
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) => setState(() => _selectedIndex = index),
         destinations: const [
@@ -228,7 +229,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 20),
           const Text(
             'الأرصدة في هذه المرحلة داخلية وغير قابلة للسحب النقدي أو التحويل إلى أموال حقيقية.',
-            style: TextStyle(color: Colors.black54, height: 1.5, fontSize: 12),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.5, fontSize: 12),
           ),
         ],
       );
@@ -240,7 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _sectionTitle('حسابي', 'إعدادات الحساب والجلسة'),
           const SizedBox(height: 14),
           Card(
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.surface,
             child: Padding(
               padding: const EdgeInsets.all(18),
               child: Row(children: [
@@ -280,7 +281,7 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.all(22),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [HalawinPalette.plum, Color(0xFF4E1A45)],
+            colors: [HalawinPalette.plum, Color(0xFF30265D)],
             begin: Alignment.topRight,
             end: Alignment.bottomLeft,
           ),
