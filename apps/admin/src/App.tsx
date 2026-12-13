@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { authClient, getAuthJWT } from './auth';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'https://br-cold-king-bgfpvel2-halawinapi.compute.c-9.eu-central-1.aws.neon.tech';
 
 const sections = [
   { label: 'الرئيسية', icon: LayoutDashboard },
@@ -26,7 +26,7 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [currentEmail, setCurrentEmail] = useState('');
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false);\n  const [dashboard, setDashboard] = useState<Record<string, unknown> | null>(null);
 
   const verifyAdmin = useCallback(async () => {
     const sessionResult = await authClient.getSession();
@@ -59,6 +59,14 @@ export default function App() {
       return;
     }
 
+    const dashboardResponse = await fetch(`${API_BASE}/api/v1/admin/dashboard`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (dashboardResponse.ok) {
+      setDashboard(await dashboardResponse.json() as Record<string, unknown>);
+    } else {
+      setDashboard(null);
+    }
     setCurrentEmail(user.email ?? '');
     setAccess('ready');
   }, []);
@@ -91,10 +99,7 @@ export default function App() {
   async function handleSignOut() {
     await authClient.signOut();
     setAccess('signed_out');
-    setCurrentEmail('');
-  }
-
-  if (access === 'loading') {
+    setCurrentEmail('');\n    setDashboard(null);\n  }\n\n  if (access === 'loading') {
     return <div className="auth-screen"><div className="auth-card">جارٍ التحقق من الجلسة...</div></div>;
   }
 
@@ -176,14 +181,14 @@ export default function App() {
 
         <section className="stat-grid">
           {[
-            ['المستخدمون', '—', 'بانتظار ربط بيانات المستخدمين'],
-            ['حركة المحفظة', '—', 'دفتر الحسابات قيد التطوير'],
-            ['المكافآت', '—', 'قواعد المكافآت لم تُفعّل بعد'],
-            ['الغرفة المباشرة', 'مغلقة', 'الإعداد المعتمد للإطلاق الأول'],
+            ['المستخدمون', dashboard?.users ?? '—', 'إجمالي الحسابات المسجلة'],
+            ['حركات الدفتر', Array.isArray(dashboard?.transactions) ? dashboard.transactions.reduce((sum: number, row) => sum + Number((row as Record<string, unknown>).count ?? 0), 0) : '—', 'عمليات دفتر الأستاذ المسجلة'],
+            ['المسابقات النشطة', Array.isArray(dashboard?.contests) ? dashboard.contests.filter((row) => ['active','scheduled'].includes(String((row as Record<string, unknown>).status))).length : '—', 'المسابقات المنشورة والمجدولة'],
+            ['الغرفة المباشرة', dashboard?.roomStatus ?? '—', 'حالة الغرفة الرسمية'],
           ].map(([label, value, note]) => (
             <article className="stat-card" key={label}>
               <span>{label}</span>
-              <strong>{value}</strong>
+              <strong>{String(value)}</strong>
               <small>{note}</small>
             </article>
           ))}
