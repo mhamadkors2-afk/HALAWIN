@@ -14,9 +14,9 @@
 - [ ] Complete admin bootstrap and user-management screens.
 
 ## Phase 2 — Economy core
-- [ ] Wallet accounts and immutable ledger.
-- [ ] Points and token accounts.
-- [ ] Idempotent transaction APIs and concurrency tests.
+- [x] Create non-cash economy units, user/system accounts, ledger entries, and balance view.
+- [x] Add separate WALLET, POINTS, and TOKENS account units.
+- [ ] Implement ledger posting, reversal, idempotency, and concurrency tests.
 - [ ] Simulated top-up flows only; no real payment processing.
 
 ## Phase 3 — Engagement
