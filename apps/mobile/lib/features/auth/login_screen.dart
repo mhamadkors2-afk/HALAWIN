@@ -184,6 +184,61 @@ class _LoginScreenState extends State<LoginScreen> {
     if (mounted) widget.onAuthenticated();
   }
 
+  Widget _loginBrandLockup(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    const midnight = Color(0xFF17152F);
+    const purple = Color(0xFF7548E8);
+    const gold = Color(0xFFFFB547);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: dark
+              ? const [Color(0xFF292044), midnight]
+              : const [Color(0xFFF1ECFF), Color(0xFFFFFFFF)],
+        ),
+        border: Border.all(color: gold.withValues(alpha: .42)),
+        boxShadow: [BoxShadow(color: purple.withValues(alpha: .13), blurRadius: 20, offset: const Offset(0, 8))],
+      ),
+      child: Column(
+        children: [
+          const HalawinEmblem(size: 58),
+          const SizedBox(height: 9),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              Text('HALAWIN', textDirection: TextDirection.ltr,
+                style: TextStyle(
+                  fontSize: 31, fontWeight: FontWeight.w900, letterSpacing: 2.4,
+                  foreground: Paint()..style = PaintingStyle.stroke..strokeWidth = 1.6..color = gold,
+                )),
+              Transform.translate(
+                offset: const Offset(0, -2),
+                child: Text('HALAWIN', textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                    fontSize: 31, fontWeight: FontWeight.w900, letterSpacing: 2.4,
+                    color: dark ? Colors.white : midnight,
+                    shadows: [
+                      Shadow(color: purple.withValues(alpha: .65), blurRadius: 13, offset: const Offset(0, 5)),
+                      Shadow(color: gold.withValues(alpha: .45), blurRadius: 2, offset: const Offset(0, 1)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text('عالمك للترفيه والتواصل والجوائز',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -207,29 +262,17 @@ class _LoginScreenState extends State<LoginScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const HalawinEmblem(size: 38),
-                            const SizedBox(width: 11),
-                            Text('HALAWIN', textDirection: TextDirection.ltr,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.primary,
-                                fontSize: 30,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 2,
-                              )),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
+                        _loginBrandLockup(context),
+                        const SizedBox(height: 8),
+                        Text(
                           'PLAY • CONNECT • WIN',
                           textAlign: TextAlign.center,
                           textDirection: TextDirection.ltr,
                           style: TextStyle(
-                            color: const Color(0xFFFFB547),
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.2,
+                            color: Theme.of(context).colorScheme.secondary,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.4,
+                            fontSize: 11,
                           ),
                         ),
                         const SizedBox(height: 26),
