@@ -3,15 +3,15 @@
 ## Phase 0 — Foundation
 - [x] Create dedicated public GitHub repository.
 - [x] Record approved architecture and product constraints.
-- [ ] Establish application and service build scaffolds.
-- [ ] Add environment variable templates with no secrets.
-- [ ] Define migration workflow and database safety checks.
+- [x] Establish initial Flutter, React admin, and Hono API scaffolds.
+- [x] Add environment variable templates with no secrets.
+- [x] Apply and verify identity/admin migration through a temporary Neon branch.
 
 ## Phase 1 — Identity and administration
-- [ ] Select and validate authentication implementation.
-- [ ] Define users, profiles, sessions, admin roles, permissions, and audit logs.
-- [ ] Implement secure API authorization.
-- [ ] Implement admin sign-in and user management.
+- [x] Provision Neon Managed Better Auth and configure the React admin client.
+- [x] Create identity/profile, admin role, permission, and audit-log schema.
+- [ ] Complete and test JWT verification and admin authorization end-to-end.
+- [ ] Complete admin bootstrap and user-management screens.
 
 ## Phase 2 — Economy core
 - [ ] Wallet accounts and immutable ledger.
