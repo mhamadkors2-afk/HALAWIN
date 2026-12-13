@@ -43,7 +43,6 @@ jobs:
           name: halawin-api-deploy
           path: |
             services/api/dist/index.js
-            services/api/package.json
           if-no-files-found: error
           retention-days: 7
 
