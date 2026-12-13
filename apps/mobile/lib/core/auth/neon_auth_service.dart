@@ -106,6 +106,37 @@ class NeonAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> getEconomyBalances() async {
+    if (_apiDio == null) {
+      throw StateError('HALAWIN API URL is not configured');
+    }
+    final jwt = await getJwt();
+    final response = await _apiDio!.get(
+      '/api/v1/economy/balances',
+      options: Options(headers: {'Authorization': 'Bearer $jwt'}),
+    );
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> getEconomyTransactions() async {
+    if (_apiDio == null) {
+      throw StateError('HALAWIN API URL is not configured');
+    }
+    final jwt = await getJwt();
+    final response = await _apiDio!.get(
+      '/api/v1/economy/transactions',
+      queryParameters: {'limit': 20},
+      options: Options(headers: {'Authorization': 'Bearer $jwt'}),
+    );
+    final data = response.data as Map;
+    final rows = data['transactions'];
+    if (rows is! List) return [];
+    return rows
+        .whereType<Map>()
+        .map((row) => Map<String, dynamic>.from(row))
+        .toList();
+  }
+
   Future<void> signOut() async {
     await initialize();
     try {
