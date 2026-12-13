@@ -238,7 +238,7 @@ app.post('/api/v1/admin/bootstrap/claim-first-owner', async (c) => {
        LIMIT 1`,
     );
 
-    if (existing.rowCount > 0) {
+    if ((existing.rowCount ?? 0) > 0) {
       await client.query('ROLLBACK');
       return c.json({ error: 'first_owner_already_claimed' }, 409);
     }
