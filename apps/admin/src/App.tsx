@@ -112,7 +112,7 @@ export default function App() {
     return (
       <div className="auth-screen">
         <form className="auth-card" onSubmit={handleSignIn}>
-          <div className="brand auth-brand">HALAWIN <span>ADMIN</span></div>
+          <div className="brand auth-brand"><span className="brand-mark" aria-hidden="true">H</span><span className="brand-copy">HALAWIN<small>ADMIN</small></span></div>
           <p className="eyebrow">SECURE ADMINISTRATION</p>
           <h1>تسجيل دخول الإدارة</h1>
           <p className="auth-copy">استخدم حساب HALAWIN المصرّح له بالإدارة.</p>
@@ -148,7 +148,7 @@ export default function App() {
   return (
     <div className="admin-shell">
       <aside className="sidebar">
-        <div className="brand">HALAWIN <span>ADMIN</span></div>
+        <div className="brand"><span className="brand-mark" aria-hidden="true">H</span><span className="brand-copy">HALAWIN<small>ADMIN</small></span></div>
         <div className="admin-label">لوحة التحكم</div>
         <nav>
           {sections.map(({ label, icon: Icon }, index) => (
@@ -181,7 +181,7 @@ export default function App() {
             <h2>إدارة المنصة من مكان واحد</h2>
             <p>تم التحقق من جلسة الدخول والصلاحية الإدارية عبر الخادم.</p>
           </div>
-          <div className="welcome-mark">H</div>
+          <div className="welcome-mark" aria-label="HALAWIN emblem">H</div>
         </section>
 
         <section className="stat-grid">
