@@ -5,7 +5,6 @@ import { Pool } from 'pg';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 const app = new Hono();
-const port = Number(process.env.PORT ?? 8787);
 const databaseUrl = process.env.DATABASE_URL;
 const authBaseUrl = process.env.NEON_AUTH_BASE_URL;
 const authJwksUrl = process.env.NEON_AUTH_JWKS_URL;
