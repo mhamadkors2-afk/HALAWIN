@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/auth/neon_auth_service.dart';
+import '../../core/widgets/halawin_emblem.dart';
 
 class HalawinPalette {
   static const Color plum = Color(0xFF7548E8);
@@ -105,17 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
         title: Row(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: const Color(0xFF17152F),
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: HalawinPalette.gold.withValues(alpha: .7)),
-            ),
-            child: const Text('H', style: TextStyle(color: HalawinPalette.gold, fontWeight: FontWeight.w900)),
-          ),
+          const HalawinEmblem(size: 30),
           const SizedBox(width: 9),
           Text('HALAWIN', style: TextStyle(
             color: Theme.of(context).colorScheme.onSurface,
