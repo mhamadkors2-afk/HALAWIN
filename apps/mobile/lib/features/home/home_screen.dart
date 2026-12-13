@@ -104,14 +104,25 @@ class _HomeScreenState extends State<HomeScreen> {
         backgroundColor: Theme.of(context).colorScheme.surface,
         foregroundColor: Theme.of(context).colorScheme.onSurface,
         elevation: 0,
-        title: const Text(
-          'HALAWIN',
-          style: TextStyle(
-            color: HalawinPalette.plum,
+        title: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0xFF17152F),
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: HalawinPalette.gold.withValues(alpha: .7)),
+            ),
+            child: const Text('H', style: TextStyle(color: HalawinPalette.gold, fontWeight: FontWeight.w900)),
+          ),
+          const SizedBox(width: 9),
+          Text('HALAWIN', style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontWeight: FontWeight.w900,
             letterSpacing: 1.4,
-          ),
-        ),
+          )),
+        ]),
         actions: [
           IconButton(
             tooltip: 'تحديث البيانات',
@@ -348,7 +359,7 @@ class _HomeScreenState extends State<HomeScreen> {
       mainAxisSpacing: 10,
       childAspectRatio: 1.8,
       children: features.map((item) => Card(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(children: [
