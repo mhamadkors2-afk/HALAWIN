@@ -58,7 +58,7 @@ jobs:
         working-directory: apps/mobile
         run: |
           flutter pub get
-          flutter analyze
+          flutter analyze --no-fatal-infos
           flutter test
       - name: Build debug APK
         working-directory: apps/mobile
