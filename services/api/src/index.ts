@@ -7,6 +7,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 const app = new Hono();
 const databaseUrl = process.env.DATABASE_URL;
 const authBaseUrl = process.env.NEON_AUTH_BASE_URL;
+const authIssuer = authBaseUrl ? new URL(authBaseUrl).origin : undefined;
 const authJwksUrl = process.env.NEON_AUTH_JWKS_URL;
 const appOrigin = process.env.APP_ORIGIN ?? 'http://localhost:5173';
 
@@ -112,7 +113,7 @@ app.get('/api/v1/me', async (c) => {
   if (!token) return c.json({ error: 'unauthorized' }, 401);
 
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: authBaseUrl });
+    const { payload } = await jwtVerify(token, jwks, { issuer: authIssuer });
     if (typeof payload.sub !== 'string') {
       return c.json({ error: 'unauthorized' }, 401);
     }
@@ -149,7 +150,7 @@ app.put('/api/v1/me/profile', async (c) => {
 
   let userId: string;
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: authBaseUrl });
+    const { payload } = await jwtVerify(token, jwks, { issuer: authIssuer });
     if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
     userId = payload.sub;
   } catch {
@@ -218,7 +219,7 @@ app.get('/api/v1/economy/balances', async (c) => {
 
   let userId: string;
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: authBaseUrl });
+    const { payload } = await jwtVerify(token, jwks, { issuer: authIssuer });
     if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
     userId = payload.sub;
   } catch {
@@ -288,7 +289,7 @@ app.get('/api/v1/economy/transactions', async (c) => {
 
   let userId: string;
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: authBaseUrl });
+    const { payload } = await jwtVerify(token, jwks, { issuer: authIssuer });
     if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
     userId = payload.sub;
   } catch {
@@ -333,7 +334,7 @@ app.get('/api/v1/admin/me', async (c) => {
   if (!token) return c.json({ error: 'unauthorized' }, 401);
 
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: authBaseUrl });
+    const { payload } = await jwtVerify(token, jwks, { issuer: authIssuer });
     if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
 
     const result = await pool.query(
@@ -371,7 +372,7 @@ app.get('/api/v1/admin/dashboard', async (c) => {
 
   let userId: string;
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: authBaseUrl });
+    const { payload } = await jwtVerify(token, jwks, { issuer: authIssuer });
     if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
     userId = payload.sub;
   } catch {
@@ -433,7 +434,7 @@ app.post('/api/v1/admin/bootstrap/claim-first-owner', async (c) => {
 
   let userId: string;
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: authBaseUrl });
+    const { payload } = await jwtVerify(token, jwks, { issuer: authIssuer });
     if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
     userId = payload.sub;
   } catch {
