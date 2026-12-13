@@ -1,4 +1,4 @@
-import { serve } from '@hono/node-server';
+import { attachDatabasePool } from '@neon/functions';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { Pool } from 'pg';
@@ -20,6 +20,8 @@ const pool = databaseUrl
       ssl: { rejectUnauthorized: true },
     })
   : null;
+
+if (pool) attachDatabasePool(pool);
 
 const jwks = authJwksUrl ? createRemoteJWKSet(new URL(authJwksUrl)) : null;
 
@@ -389,6 +391,4 @@ app.onError((error, c) => {
   return c.json({ error: 'internal_error' }, 500);
 });
 
-serve({ fetch: app.fetch, port }, (info) => {
-  console.log(`HALAWIN API listening on port ${info.port}`);
-});
+export default app;
