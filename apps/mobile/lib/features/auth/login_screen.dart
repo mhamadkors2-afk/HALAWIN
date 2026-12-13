@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/auth/neon_auth_service.dart';
+import '../../core/widgets/halawin_emblem.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -209,21 +210,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF17152F),
-                                borderRadius: BorderRadius.circular(11),
-                                border: Border.all(color: const Color(0xFFFFB547)),
-                              ),
-                              child: const Text('H', style: TextStyle(
-                                color: Color(0xFFFFB547),
-                                fontSize: 23,
-                                fontWeight: FontWeight.w900,
-                              )),
-                            ),
+                            const HalawinEmblem(size: 38),
                             const SizedBox(width: 11),
                             Text('HALAWIN', textDirection: TextDirection.ltr,
                               style: TextStyle(
