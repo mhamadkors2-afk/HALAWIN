@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   Activity, AudioLines, Gift, LayoutDashboard, LogOut, Radio,
   Settings, ShieldCheck, Users, Wallet,
@@ -71,7 +71,7 @@ export default function App() {
     });
   }, [verifyAdmin]);
 
-  async function handleSignIn(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSignIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setMessage('');
