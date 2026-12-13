@@ -37,8 +37,7 @@ export default function App() {
       return;
     }
 
-    const tokenResult = await authClient.token();
-    const token = tokenResult.data?.token;
+    const token = await authClient.getJWTToken();
     if (!token) {
       setAccess('error');
       setMessage('تعذر الحصول على رمز جلسة آمن.');
