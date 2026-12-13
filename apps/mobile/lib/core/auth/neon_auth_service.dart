@@ -106,6 +106,14 @@ class NeonAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> getPublicOverview() async {
+    if (_apiDio == null) {
+      throw StateError('HALAWIN API URL is not configured');
+    }
+    final response = await _apiDio!.get('/api/v1/public/overview');
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<Map<String, dynamic>> getEconomyBalances() async {
     if (_apiDio == null) {
       throw StateError('HALAWIN API URL is not configured');
