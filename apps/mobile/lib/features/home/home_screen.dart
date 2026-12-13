@@ -31,6 +31,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _email = '';
   Map<String, String> _balances = {};
   List<Map<String, dynamic>> _transactions = [];
+  Map<String, dynamic> _overview = {};
 
   @override
   void initState() {
@@ -48,10 +49,12 @@ class _HomeScreenState extends State<HomeScreen> {
         widget.authService.getCurrentUser(),
         widget.authService.getEconomyBalances(),
         widget.authService.getEconomyTransactions(),
+        widget.authService.getPublicOverview(),
       ]);
       final userData = results[0] as Map<String, dynamic>;
       final economyData = results[1] as Map<String, dynamic>;
       final history = results[2] as List<Map<String, dynamic>>;
+      final overview = results[3] as Map<String, dynamic>;
       final user = userData['user'];
       final rows = economyData['balances'];
       final balances = <String, String>{};
@@ -69,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _email = user is Map ? (user['email'] ?? '').toString() : '';
         _balances = balances;
         _transactions = history;
+        _overview = overview;
         _loading = false;
       });
     } catch (_) {
@@ -156,9 +160,19 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 10),
           _featureGrid(),
           const SizedBox(height: 18),
-          _statusTile(Icons.graphic_eq_rounded, 'الغرفة المباشرة', 'الغرفة الرسمية مغلقة حالياً', 'مغلقة'),
+          _statusTile(
+            Icons.graphic_eq_rounded,
+            (_overview['room'] is Map ? (_overview['room'] as Map)['title'] : null)?.toString() ?? 'الغرفة المباشرة',
+            (_overview['room'] is Map ? (_overview['room'] as Map)['description'] : null)?.toString() ?? 'الغرفة الرسمية مغلقة حالياً',
+            (_overview['room'] is Map ? (_overview['room'] as Map)['status'] : null)?.toString() ?? 'غير متاحة',
+          ),
           const SizedBox(height: 10),
-          _statusTile(Icons.radio_rounded, 'إذاعة هلا وين', 'سيظهر البث عند تفعيله من الإدارة', 'غير مفعّلة'),
+          _statusTile(
+            Icons.radio_rounded,
+            'إذاعة هلا وين',
+            'القنوات المتاحة: ${(_overview['radio'] is List ? (_overview['radio'] as List).length : 0)}',
+            (_overview['radio'] is List && (_overview['radio'] as List).isNotEmpty) ? 'متاحة' : 'غير مفعّلة',
+          ),
           const SizedBox(height: 20),
         ],
       );
@@ -169,11 +183,21 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           _sectionTitle('اكتشف', 'مساحات هلا وين'),
           const SizedBox(height: 14),
-          _largeFeature(Icons.emoji_events_rounded, 'المسابقات', 'تابع المسابقات والفعاليات القادمة.', 'قيد التجهيز'),
+          if (_overview['contests'] is List && (_overview['contests'] as List).isNotEmpty)
+            ...(_overview['contests'] as List).whereType<Map>().map((item) =>
+              _largeFeature(Icons.emoji_events_rounded, item['title']?.toString() ?? 'مسابقة',
+                item['description']?.toString() ?? 'فعالية على HALAWIN', item['status']?.toString() ?? 'متاحة'))
+          else
+            _largeFeature(Icons.emoji_events_rounded, 'المسابقات', 'لا توجد مسابقات منشورة حالياً.', 'قريباً'),
           _largeFeature(Icons.casino_rounded, 'عجلة الجوائز', 'تجربة ترفيهية وفق قواعد عادلة ومعلنة.', 'قيد التجهيز'),
           _largeFeature(Icons.radio_rounded, 'الراديو', 'برامج صوتية وجدول بث من إدارة المنصة.', 'غير مفعّل'),
           _largeFeature(Icons.graphic_eq_rounded, 'الغرفة المباشرة', 'غرفة رسمية؛ النشر الصوتي للإدارة فقط في مرحلة الإطلاق.', 'مغلقة'),
-          _largeFeature(Icons.task_alt_rounded, 'المهام اليومية', 'أنشطة ومهام تمنح نقاط مكافآت غير نقدية.', 'قيد التجهيز'),
+          if (_overview['tasks'] is List && (_overview['tasks'] as List).isNotEmpty)
+            ...(_overview['tasks'] as List).whereType<Map>().map((item) =>
+              _largeFeature(Icons.task_alt_rounded, item['title']?.toString() ?? 'مهمة',
+                item['description']?.toString() ?? 'مهمة مكافآت', '${item['reward_points'] ?? '0'} نقطة'))
+          else
+            _largeFeature(Icons.task_alt_rounded, 'المهام اليومية', 'لا توجد مهام مفعّلة حالياً.', 'قريباً'),
         ],
       );
 
