@@ -151,6 +151,44 @@ app.put('/api/v1/me/profile', async (c) => {
   }
 });
 
+
+app.get('/api/v1/admin/me', async (c) => {
+  if (!pool || !jwks || !authBaseUrl) {
+    return c.json({ error: 'service_not_configured' }, 503);
+  }
+
+  const authorization = c.req.header('Authorization');
+  const token = authorization?.startsWith('Bearer ')
+    ? authorization.slice('Bearer '.length)
+    : '';
+
+  if (!token) return c.json({ error: 'unauthorized' }, 401);
+
+  try {
+    const { payload } = await jwtVerify(token, jwks, { issuer: authBaseUrl });
+    if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
+
+    const result = await pool.query(
+      `SELECT r.code, r.name,
+              COALESCE(array_agg(DISTINCT p.code)
+                FILTER (WHERE p.code IS NOT NULL), ARRAY[]::text[]) AS permissions
+       FROM public.admin_user_roles ur
+       JOIN public.admin_roles r ON r.id = ur.role_id
+       LEFT JOIN public.admin_role_permissions rp ON rp.role_id = r.id
+       LEFT JOIN public.admin_permissions p ON p.id = rp.permission_id
+       WHERE ur.user_id = $1::uuid
+       GROUP BY r.id, r.code, r.name
+       ORDER BY r.code`,
+      [payload.sub],
+    );
+
+    if (result.rowCount === 0) return c.json({ error: 'admin_access_required' }, 403);
+    return c.json({ admin: { userId: payload.sub, roles: result.rows } });
+  } catch {
+    return c.json({ error: 'unauthorized' }, 401);
+  }
+});
+
 app.notFound((c) => c.json({ error: 'not_found' }, 404));
 app.onError((error, c) => {
   console.error('HALAWIN API error', error);
