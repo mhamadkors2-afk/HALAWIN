@@ -4,15 +4,16 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch src/dev.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js"
+    "start": "tsx src/dev.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",
     "hono": "^4.6.16",
     "pg": "^8.13.1",
-    "jose": "^6.0.8"
+    "jose": "^6.0.8",
+    "@neon/functions": "^0.11.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
