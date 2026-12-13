@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/auth/neon_auth_service.dart';
 import '../home/home_screen.dart';
 import 'login_screen.dart';
+import 'welcome_screen.dart';
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key, required this.authService});
@@ -16,6 +17,7 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   bool _loading = true;
   bool _authenticated = false;
+  bool _showLogin = false;
 
   @override
   void initState() {
