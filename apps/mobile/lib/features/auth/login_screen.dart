@@ -206,16 +206,33 @@ class _LoginScreenState extends State<LoginScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const SizedBox(height: 8),
-                        const Text(
-                          'HALAWIN',
-                          textAlign: TextAlign.center,
-                          textDirection: TextDirection.ltr,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.primary,
-                            fontSize: 30,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 2,
-                          ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF17152F),
+                                borderRadius: BorderRadius.circular(11),
+                                border: Border.all(color: const Color(0xFFFFB547)),
+                              ),
+                              child: const Text('H', style: TextStyle(
+                                color: Color(0xFFFFB547),
+                                fontSize: 23,
+                                fontWeight: FontWeight.w900,
+                              )),
+                            ),
+                            const SizedBox(width: 11),
+                            Text('HALAWIN', textDirection: TextDirection.ltr,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.primary,
+                                fontSize: 30,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 2,
+                              )),
+                          ],
                         ),
                         const SizedBox(height: 6),
                         const Text(
@@ -357,7 +374,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 : 'ليس لديك حساب؟ أنشئ حساباً'),
                           ),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           'المحفظة داخلية وغير قابلة للسحب النقدي. النقاط والتوكنز وحدات غير نقدية.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
