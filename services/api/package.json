@@ -11,7 +11,8 @@
   "dependencies": {
     "@hono/node-server": "^1.13.7",
     "hono": "^4.6.16",
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "jose": "^6.0.8"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
