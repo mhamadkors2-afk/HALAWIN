@@ -194,7 +194,7 @@ class _LoginScreenState extends State<LoginScreen> {
               constraints: const BoxConstraints(maxWidth: 440),
               child: Card(
                 elevation: 3,
-                color: Colors.white,
+                color: Theme.of(context).colorScheme.surface,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(26),
                 ),
@@ -211,7 +211,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           textAlign: TextAlign.center,
                           textDirection: TextDirection.ltr,
                           style: TextStyle(
-                            color: Color(0xFF81245F),
+                            color: Theme.of(context).colorScheme.primary,
                             fontSize: 30,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 2,
@@ -223,7 +223,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           textAlign: TextAlign.center,
                           textDirection: TextDirection.ltr,
                           style: TextStyle(
-                            color: Color(0xFFC69A45),
+                            color: const Color(0xFFFFB547),
                             fontWeight: FontWeight.bold,
                             letterSpacing: 1.2,
                           ),
@@ -327,7 +327,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         FilledButton(
                           onPressed: _busy ? null : (_awaitingVerification ? _verifyOtp : _submit),
                           style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFF81245F),
+                            backgroundColor: Theme.of(context).colorScheme.primary,
                             padding: const EdgeInsets.symmetric(vertical: 15),
                           ),
                           child: Text(_busy
@@ -361,7 +361,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           'المحفظة داخلية وغير قابلة للسحب النقدي. النقاط والتوكنز وحدات غير نقدية.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            color: Colors.black54,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                             fontSize: 12,
                             height: 1.5,
                           ),
