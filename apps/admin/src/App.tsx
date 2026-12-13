@@ -3,7 +3,7 @@ import {
   Activity, AudioLines, Gift, LayoutDashboard, LogOut, Radio,
   Settings, ShieldCheck, Users, Wallet,
 } from 'lucide-react';
-import { authClient } from './auth';
+import { authClient, getAuthJWT } from './auth';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787';
 
@@ -37,7 +37,7 @@ export default function App() {
       return;
     }
 
-    const token = await authClient.getJWTToken();
+    const token = await getAuthJWT();
     if (!token) {
       setAccess('error');
       setMessage('تعذر الحصول على رمز جلسة آمن.');
