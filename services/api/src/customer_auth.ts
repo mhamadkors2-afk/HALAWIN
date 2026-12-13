@@ -336,6 +336,25 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     return c.json({ orders: result.rows });
   });
 
+  routes.get('/api/v1/admin/users/search', async (c) => {
+    if (!pool) return c.json({ error:'service_not_configured' },503);
+    const actor = await adminId(c,jwks,issuer);
+    if (!actor) return c.json({ error:'unauthorized' },401);
+    if (!await can(pool,actor,'users.read')) return c.json({ error:'forbidden' },403);
+    const query = (c.req.query('q') ?? '').trim();
+    if (query.length < 3 || query.length > 40) return c.json({ users:[] });
+    const phone = normalizeSyrianPhone(query);
+    const result = await pool.query(
+      `SELECT u.id,u.phone_e164,u.status,u.profile_completed,p.display_name
+       FROM public.app_users u LEFT JOIN public.user_profiles p ON p.user_id=u.id
+       WHERE ($1::text IS NOT NULL AND u.phone_e164=$1)
+          OR u.phone_e164 LIKE $2
+       ORDER BY u.created_at DESC LIMIT 20`,
+      [phone, `%${query.replace(/[^0-9]/g,'')}%`],
+    );
+    return c.json({ users:result.rows });
+  });
+
   routes.get('/api/v1/admin/topups', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     const actor = await adminId(c,jwks,issuer);
