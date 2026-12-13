@@ -73,12 +73,20 @@ class _LoginScreenState extends State<LoginScreen> {
           ? (data['message'] ?? data['error'])
           : null;
       if (!mounted) return;
-      setState(() {
-        _message = serverMessage is String
-            ? serverMessage
-            : 'تعذر إكمال العملية. تحقق من البيانات أو حاول لاحقاً.';
-        _messageIsError = true;
-      });
+      if (!_isRegister && error.response?.statusCode == 403) {
+        setState(() {
+          _awaitingVerification = true;
+          _message = 'يبدو أن البريد يحتاج إلى تأكيد. أدخل رمز التحقق الذي أُرسل إليك.';
+          _messageIsError = false;
+        });
+      } else {
+        setState(() {
+          _message = serverMessage is String
+              ? serverMessage
+              : 'تعذر إكمال العملية. تحقق من البيانات أو حاول لاحقاً.';
+          _messageIsError = true;
+        });
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
