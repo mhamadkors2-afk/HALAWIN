@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { Pool } from 'pg';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createCustomerRoutes, verifyCustomer } from './customer_auth';
 
 const app = new Hono();
 const databaseUrl = process.env.DATABASE_URL;
@@ -24,6 +25,7 @@ const pool = databaseUrl
 if (pool) attachDatabasePool(pool);
 
 const jwks = authJwksUrl ? createRemoteJWKSet(new URL(authJwksUrl)) : null;
+app.route('/', createCustomerRoutes(pool, jwks, authIssuer));
 
 app.use('/api/*', cors({
   origin: appOrigin,
@@ -101,61 +103,25 @@ app.get('/api/v1/public/overview', async (c) => {
 });
 
 app.get('/api/v1/me', async (c) => {
-  if (!pool || !jwks || !authBaseUrl) {
-    return c.json({ error: 'service_not_configured' }, 503);
-  }
-
-  const authorization = c.req.header('Authorization');
-  const token = authorization?.startsWith('Bearer ')
-    ? authorization.slice('Bearer '.length)
-    : '';
-
-  if (!token) return c.json({ error: 'unauthorized' }, 401);
-
-  try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: authIssuer });
-    if (typeof payload.sub !== 'string') {
-      return c.json({ error: 'unauthorized' }, 401);
-    }
-
-    const result = await pool.query(
-      `SELECT u.id, u.name AS auth_name, u.email,
-              p.username, p.display_name, p.bio, p.avatar_object_key,
-              p.locale, p.profile_visibility, p.account_status
-       FROM neon_auth."user" u
-       LEFT JOIN public.user_profiles p ON p.user_id = u.id
-       WHERE u.id = $1::uuid
-       LIMIT 1`,
-      [payload.sub],
-    );
-
-    if (result.rowCount === 0) return c.json({ error: 'not_found' }, 404);
-    return c.json({ user: result.rows[0] });
-  } catch {
-    return c.json({ error: 'unauthorized' }, 401);
-  }
+  if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+  const userId = await verifyCustomer(c, pool);
+  if (!userId) return c.json({ error: 'unauthorized' }, 401);
+  const result = await pool.query(
+    `SELECT u.id,u.phone_e164,u.profile_completed,u.status,
+            p.username,p.display_name,p.first_name,p.middle_name,p.last_name,
+            p.birth_date,p.gender,p.bio,p.avatar_object_key,p.locale,p.profile_visibility
+     FROM public.app_users u LEFT JOIN public.user_profiles p ON p.user_id=u.id
+     WHERE u.id=$1::uuid LIMIT 1`,
+    [userId],
+  );
+  if (result.rowCount !== 1) return c.json({ error: 'not_found' }, 404);
+  return c.json({ user: result.rows[0] });
 });
 
 app.put('/api/v1/me/profile', async (c) => {
-  if (!pool || !jwks || !authBaseUrl) {
-    return c.json({ error: 'service_not_configured' }, 503);
-  }
-
-  const authorization = c.req.header('Authorization');
-  const token = authorization?.startsWith('Bearer ')
-    ? authorization.slice('Bearer '.length)
-    : '';
-
-  if (!token) return c.json({ error: 'unauthorized' }, 401);
-
-  let userId: string;
-  try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: authIssuer });
-    if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
-    userId = payload.sub;
-  } catch {
-    return c.json({ error: 'unauthorized' }, 401);
-  }
+  if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+  const userId = await verifyCustomer(c, pool);
+  if (!userId) return c.json({ error: 'unauthorized' }, 401);
 
   const body = await c.req.json().catch(() => null) as
     | { username?: unknown; displayName?: unknown; bio?: unknown; locale?: unknown }
@@ -207,35 +173,19 @@ app.put('/api/v1/me/profile', async (c) => {
 
 
 app.get('/api/v1/economy/balances', async (c) => {
-  if (!pool || !jwks || !authBaseUrl) {
-    return c.json({ error: 'service_not_configured' }, 503);
-  }
-
-  const authorization = c.req.header('Authorization');
-  const token = authorization?.startsWith('Bearer ')
-    ? authorization.slice('Bearer '.length)
-    : '';
-  if (!token) return c.json({ error: 'unauthorized' }, 401);
-
-  let userId: string;
-  try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: authIssuer });
-    if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
-    userId = payload.sub;
-  } catch {
-    return c.json({ error: 'unauthorized' }, 401);
-  }
+  if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+  const userId = await verifyCustomer(c, pool);
+  if (!userId) return c.json({ error: 'unauthorized' }, 401);
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
     const account = await client.query(
-      'SELECT account_status FROM public.user_profiles WHERE user_id = $1::uuid',
+      'SELECT status,profile_completed FROM public.app_users WHERE id = $1::uuid',
       [userId],
     );
-    if (account.rows[0]?.account_status === 'suspended' ||
-        account.rows[0]?.account_status === 'closed') {
+    if (account.rows[0]?.status !== 'active' || !account.rows[0]?.profile_completed) {
       await client.query('ROLLBACK');
       return c.json({ error: 'account_restricted' }, 403);
     }
@@ -261,9 +211,9 @@ app.get('/api/v1/economy/balances', async (c) => {
     return c.json({
       balances: balances.rows,
       policy: {
-        wallet: 'internal_non_cash',
+        wallet: 'not_enabled_for_cash',
         points: 'rewards_only',
-        tokens: 'non_cash_platform_units',
+        tokens: 'non_cash_platform_units_with_manual_sham_cash_topups',
         cashWithdrawals: false,
       },
     });
@@ -277,24 +227,9 @@ app.get('/api/v1/economy/balances', async (c) => {
 });
 
 app.get('/api/v1/economy/transactions', async (c) => {
-  if (!pool || !jwks || !authBaseUrl) {
-    return c.json({ error: 'service_not_configured' }, 503);
-  }
-
-  const authorization = c.req.header('Authorization');
-  const token = authorization?.startsWith('Bearer ')
-    ? authorization.slice('Bearer '.length)
-    : '';
-  if (!token) return c.json({ error: 'unauthorized' }, 401);
-
-  let userId: string;
-  try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: authIssuer });
-    if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
-    userId = payload.sub;
-  } catch {
-    return c.json({ error: 'unauthorized' }, 401);
-  }
+  if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+  const userId = await verifyCustomer(c, pool);
+  if (!userId) return c.json({ error: 'unauthorized' }, 401);
 
   const requestedLimit = Number(c.req.query('limit') ?? 20);
   const limit = Number.isFinite(requestedLimit)
