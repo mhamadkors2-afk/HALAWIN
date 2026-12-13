@@ -1,184 +1,161 @@
-import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
-import 'package:dio_cookie_manager/dio_cookie_manager.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../config/app_config.dart';
 
 class NeonAuthService {
-  Dio? _authDio;
+  static const _tokenKey = 'halawin_customer_session';
+  static const _secureStorage = FlutterSecureStorage();
   Dio? _apiDio;
-  PersistCookieJar? _cookieJar;
+  String? _token;
 
   Future<void> initialize() async {
-    if (_authDio != null) return;
-
-    final directory = await getApplicationDocumentsDirectory();
-    _cookieJar = PersistCookieJar(
-      storage: FileStorage('${directory.path}/halawin_auth_cookies'),
-    );
-
-    final authUri = Uri.parse(AppConfig.authBaseUrl);
-    if (!authUri.hasScheme || authUri.host.isEmpty) {
-      throw StateError('HALAWIN_AUTH_URL must be an absolute URL');
-    }
-    final authBase = AppConfig.authBaseUrl.endsWith('/')
-        ? AppConfig.authBaseUrl
-        : '${AppConfig.authBaseUrl}/';
-
-    // Native Android requests do not receive a browser Origin header automatically.
-    // Better Auth needs Origin to resolve relative callback URLs safely.
-    _authDio = Dio(BaseOptions(
-      baseUrl: authBase,
+    if (_apiDio != null) return;
+    _token = await _secureStorage.read(key: _tokenKey);
+    _apiDio = Dio(BaseOptions(
+      baseUrl: AppConfig.apiBaseUrl,
       connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 20),
-      headers: {
-        'Content-Type': 'application/json',
-        'Origin': authUri.origin,
-      },
-    ))..interceptors.add(CookieManager(_cookieJar!));
+      receiveTimeout: const Duration(seconds: 25),
+      headers: {'Content-Type': 'application/json'},
+    ));
+  }
 
-    if (AppConfig.apiBaseUrl.isNotEmpty) {
-      _apiDio = Dio(BaseOptions(
-        baseUrl: AppConfig.apiBaseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 20),
-        headers: {'Content-Type': 'application/json'},
-      ));
+  Options get _authOptions => Options(
+    headers: _token == null ? const {} : {'Authorization': 'Bearer $_token'},
+  );
+
+  Future<void> _saveToken(dynamic data) async {
+    if (data is! Map || data['token'] is! String || (data['token'] as String).isEmpty) {
+      throw StateError('لم يستلم التطبيق رمز جلسة صالحاً من الخادم.');
     }
+    _token = data['token'] as String;
+    await _secureStorage.write(key: _tokenKey, value: _token);
   }
 
-  Future<void> signUp({
-    required String name,
-    required String email,
-    required String password,
-  }) async {
+  Future<void> signUp({required String phone, required String password}) async {
     await initialize();
-    await _authDio!.post('sign-up/email', data: {
-      'name': name.trim(),
-      'email': email.trim(),
+    final response = await _apiDio!.post('/api/v1/auth/register', data: {
+      'phone': phone.trim(),
       'password': password,
     });
+    await _saveToken(response.data);
   }
 
-  Future<void> signIn({
-    required String email,
-    required String password,
-  }) async {
+  Future<void> signIn({required String phone, required String password}) async {
     await initialize();
-    await _authDio!.post('sign-in/email', data: {
-      'email': email.trim(),
+    final response = await _apiDio!.post('/api/v1/auth/login', data: {
+      'phone': phone.trim(),
       'password': password,
-      'rememberMe': true,
     });
-  }
-
-  Future<void> sendVerificationOtp(String email) async {
-    await initialize();
-    await _authDio!.post('email-otp/send-verification-otp', data: {
-      'email': email.trim(),
-      'type': 'email-verification',
-    });
-  }
-
-  Future<void> verifyEmailOtp({
-    required String email,
-    required String otp,
-  }) async {
-    await initialize();
-    await _authDio!.post('email-otp/verify-email', data: {
-      'email': email.trim(),
-      'otp': otp.trim(),
-    });
+    await _saveToken(response.data);
   }
 
   Future<Map<String, dynamic>?> getSession() async {
     await initialize();
-    final response = await _authDio!.get('get-session');
-    if (response.data == null) return null;
-    if (response.data is Map<String, dynamic>) {
-      return response.data as Map<String, dynamic>;
+    if (_token == null) return null;
+    try {
+      final response = await _apiDio!.get('/api/v1/auth/session', options: _authOptions);
+      final data = Map<String, dynamic>.from(response.data as Map);
+      final user = data['user'];
+      return user is Map ? {'user': Map<String, dynamic>.from(user)} : null;
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 401 || error.response?.statusCode == 404) {
+        await _clearToken();
+        return null;
+      }
+      rethrow;
     }
-    return null;
   }
 
-  Future<String> getJwt() async {
+  Future<void> completeOnboarding({
+    required String firstName,
+    required String middleName,
+    required String lastName,
+    required String birthDate,
+    required String gender,
+  }) async {
     await initialize();
-    final response = await _authDio!.get('token');
-    final data = response.data;
-    final token = data is Map ? data['token'] : null;
-    if (token is! String || token.isEmpty) {
-      throw StateError('Neon Auth did not return a JWT');
-    }
-    return token;
-  }
-
-  Future<void> claimFirstOwner() async {
-    if (_apiDio == null) return;
-    final jwt = await getJwt();
-    await _apiDio!.post(
-      '/api/v1/admin/bootstrap/claim-first-owner',
-      options: Options(headers: {'Authorization': 'Bearer $jwt'}),
-    );
+    await _apiDio!.post('/api/v1/me/onboarding', data: {
+      'firstName': firstName,
+      'middleName': middleName,
+      'lastName': lastName,
+      'birthDate': birthDate,
+      'gender': gender,
+    }, options: _authOptions);
   }
 
   Future<Map<String, dynamic>> getCurrentUser() async {
-    if (_apiDio == null) {
-      throw StateError('HALAWIN API URL is not configured');
-    }
-    final jwt = await getJwt();
-    final response = await _apiDio!.get(
-      '/api/v1/me',
-      options: Options(headers: {'Authorization': 'Bearer $jwt'}),
-    );
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/me', options: _authOptions);
     return Map<String, dynamic>.from(response.data as Map);
   }
 
   Future<Map<String, dynamic>> getPublicOverview() async {
-    if (_apiDio == null) {
-      throw StateError('HALAWIN API URL is not configured');
-    }
+    await initialize();
     final response = await _apiDio!.get('/api/v1/public/overview');
     return Map<String, dynamic>.from(response.data as Map);
   }
 
   Future<Map<String, dynamic>> getEconomyBalances() async {
-    if (_apiDio == null) {
-      throw StateError('HALAWIN API URL is not configured');
-    }
-    final jwt = await getJwt();
-    final response = await _apiDio!.get(
-      '/api/v1/economy/balances',
-      options: Options(headers: {'Authorization': 'Bearer $jwt'}),
-    );
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/economy/balances', options: _authOptions);
     return Map<String, dynamic>.from(response.data as Map);
   }
 
   Future<List<Map<String, dynamic>>> getEconomyTransactions() async {
-    if (_apiDio == null) {
-      throw StateError('HALAWIN API URL is not configured');
-    }
-    final jwt = await getJwt();
-    final response = await _apiDio!.get(
-      '/api/v1/economy/transactions',
-      queryParameters: {'limit': 20},
-      options: Options(headers: {'Authorization': 'Bearer $jwt'}),
-    );
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/economy/transactions',
+      queryParameters: {'limit': 20}, options: _authOptions);
     final data = response.data as Map;
     final rows = data['transactions'];
     if (rows is! List) return [];
-    return rows
-        .whereType<Map>()
-        .map((row) => Map<String, dynamic>.from(row))
-        .toList();
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> getTopupSettings() async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/economy/topups/settings', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> createTopup({
+    required String mode,
+    required String value,
+    required String transferReference,
+    String? note,
+  }) async {
+    await initialize();
+    final response = await _apiDio!.post('/api/v1/economy/topups', data: {
+      'mode': mode,
+      if (mode == 'tokens') 'tokens': value,
+      if (mode == 'amount') 'amountSyp': value,
+      'transferReference': transferReference,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    }, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> getTopupOrders() async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/economy/topups', options: _authOptions);
+    final rows = (response.data as Map)['orders'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
   Future<void> signOut() async {
     await initialize();
     try {
-      await _authDio!.post('sign-out');
+      if (_token != null) {
+        await _apiDio!.post('/api/v1/auth/logout', options: _authOptions);
+      }
     } finally {
-      await _cookieJar?.deleteAll();
+      await _clearToken();
     }
+  }
+
+  Future<void> _clearToken() async {
+    _token = null;
+    await _secureStorage.delete(key: _tokenKey);
   }
 }
