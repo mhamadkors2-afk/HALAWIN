@@ -402,7 +402,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _settingsTile(IconData icon, String title, String subtitle) => Card(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         child: ListTile(
           leading: Icon(icon, color: HalawinPalette.plum),
           title: Text(title),
