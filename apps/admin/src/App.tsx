@@ -136,7 +136,7 @@ export default function App() {
     return (
       <div className="auth-screen">
         <div className="auth-card">
-          <div className="brand auth-brand">HALAWIN <span>ADMIN</span></div>
+          <div className="brand auth-brand"><span className="brand-mark" aria-hidden="true">H</span><span className="brand-copy">HALAWIN<small>ADMIN</small></span></div>
           <h1>لا توجد صلاحية إدارة</h1>
           <p className="auth-copy">الحساب {currentEmail} مسجل، لكنه غير مرتبط بدور إداري في المنصة.</p>
           <button className="auth-submit" onClick={handleSignOut}>تسجيل الخروج</button>
