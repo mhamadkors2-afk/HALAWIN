@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">HALAWIN emblem</title>
+  <defs>
+    <linearGradient id="g" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A58AFF"/><stop offset="1" stop-color="#7548E8"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="118" height="118" rx="31" fill="#17152F"/>
+  <path d="M34 34v60M94 34v60M34 64h60" fill="none" stroke="url(#g)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M91 18l4.8 12.2L108 35l-12.2 4.8L91 52l-4.8-12.2L74 35l12.2-4.8L91 18z" fill="#FFB547"/>
+  <circle cx="34" cy="94" r="6" fill="#21D4C2"/>
+</svg>
