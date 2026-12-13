@@ -190,13 +190,16 @@ export default function App() {
             ['حركات الدفتر', Array.isArray(dashboard?.transactions) ? dashboard.transactions.reduce((sum: number, row) => sum + Number((row as Record<string, unknown>).count ?? 0), 0) : '—', 'عمليات دفتر الأستاذ المسجلة'],
             ['المسابقات النشطة', Array.isArray(dashboard?.contests) ? dashboard.contests.filter((row) => ['active','scheduled'].includes(String((row as Record<string, unknown>).status))).length : '—', 'المسابقات المنشورة والمجدولة'],
             ['الغرفة المباشرة', dashboard?.roomStatus ?? '—', 'حالة الغرفة الرسمية'],
-          ].map(([label, value, note]) => (
-            <article className="stat-card" key={label}>
-              <span>{label}</span>
-              <strong>{String(value)}</strong>
-              <small>{note}</small>
-            </article>
-          ))}
+          ].map((item) => {
+            const [label, value, note] = item as [string, unknown, string];
+            return (
+              <article className="stat-card" key={label}>
+                <span>{label}</span>
+                <strong>{String(value)}</strong>
+                <small>{note}</small>
+              </article>
+            );
+          })}
         </section>
 
         <section className="notice">
