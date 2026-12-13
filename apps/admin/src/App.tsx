@@ -26,7 +26,8 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [currentEmail, setCurrentEmail] = useState('');
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);\n  const [dashboard, setDashboard] = useState<Record<string, unknown> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [dashboard, setDashboard] = useState<Record<string, unknown> | null>(null);
 
   const verifyAdmin = useCallback(async () => {
     const sessionResult = await authClient.getSession();
@@ -99,7 +100,11 @@ export default function App() {
   async function handleSignOut() {
     await authClient.signOut();
     setAccess('signed_out');
-    setCurrentEmail('');\n    setDashboard(null);\n  }\n\n  if (access === 'loading') {
+    setCurrentEmail('');
+    setDashboard(null);
+  }
+
+  if (access === 'loading') {
     return <div className="auth-screen"><div className="auth-card">جارٍ التحقق من الجلسة...</div></div>;
   }
 
