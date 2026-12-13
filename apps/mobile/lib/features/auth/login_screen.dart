@@ -22,10 +22,12 @@ class _LoginScreenState extends State<LoginScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _otp = TextEditingController();
 
   bool _isRegister = false;
   bool _busy = false;
   bool _obscure = true;
+  bool _awaitingVerification = false;
   String? _message;
   bool _messageIsError = true;
 
@@ -34,6 +36,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _otp.dispose();
     super.dispose();
   }
 
@@ -51,33 +54,25 @@ class _LoginScreenState extends State<LoginScreen> {
           email: _email.text,
           password: _password.text,
         );
+        if (!mounted) return;
+        setState(() {
+          _awaitingVerification = true;
+          _message = 'أرسلنا رمز تحقق إلى بريدك الإلكتروني. أدخله لإكمال إنشاء الحساب.';
+          _messageIsError = false;
+        });
       } else {
         await widget.authService.signIn(
           email: _email.text,
           password: _password.text,
         );
-      }
-
-      final session = await widget.authService.getSession();
-      if (session == null || session['user'] == null) {
-        setState(() {
-          _message =
-              'تم إرسال طلب الحساب. إذا طُلب منك تأكيد البريد الإلكتروني فأكمل التحقق ثم سجّل الدخول.';
-          _messageIsError = false;
-        });
-      } else {
-        // The API grants super_admin only when this verified email matches
-        // HALAWIN_OWNER_EMAIL and no first owner has already been claimed.
-        try {
-          await widget.authService.claimFirstOwner();
-        } catch (_) {
-          // Ordinary users and already-claimed installations continue normally.
-        }
-        widget.onAuthenticated();
+        await _finishAuthenticatedSession();
       }
     } on DioException catch (error) {
       final data = error.response?.data;
-      final serverMessage = data is Map ? data['message'] : null;
+      final serverMessage = data is Map
+          ? (data['message'] ?? data['error'])
+          : null;
+      if (!mounted) return;
       setState(() {
         _message = serverMessage is String
             ? serverMessage
@@ -85,6 +80,7 @@ class _LoginScreenState extends State<LoginScreen> {
         _messageIsError = true;
       });
     } catch (_) {
+      if (!mounted) return;
       setState(() {
         _message = 'تعذر الاتصال بخدمة الحسابات. تحقق من اتصال الإنترنت.';
         _messageIsError = true;
@@ -92,6 +88,91 @@ class _LoginScreenState extends State<LoginScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _verifyOtp() async {
+    if (_otp.text.trim().length < 6) {
+      setState(() {
+        _message = 'أدخل رمز التحقق المكوّن من 6 أرقام.';
+        _messageIsError = true;
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      await widget.authService.verifyEmailOtp(
+        email: _email.text,
+        otp: _otp.text,
+      );
+      await _finishAuthenticatedSession();
+    } on DioException catch (error) {
+      final data = error.response?.data;
+      final serverMessage = data is Map
+          ? (data['message'] ?? data['error'])
+          : null;
+      if (!mounted) return;
+      setState(() {
+        _message = serverMessage is String
+            ? serverMessage
+            : 'رمز التحقق غير صحيح أو انتهت صلاحيته. أعد المحاولة أو اطلب رمزاً جديداً.';
+        _messageIsError = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _message = 'تعذر التحقق من الرمز. حاول مجدداً.';
+        _messageIsError = true;
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resendOtp() async {
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      await widget.authService.sendVerificationOtp(_email.text);
+      if (!mounted) return;
+      setState(() {
+        _message = 'تم إرسال رمز تحقق جديد إلى بريدك.';
+        _messageIsError = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _message = 'تعذر إعادة إرسال الرمز. انتظر قليلاً ثم حاول مجدداً.';
+        _messageIsError = true;
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _finishAuthenticatedSession() async {
+    var session = await widget.authService.getSession();
+    if (session == null || session['user'] == null) {
+      await widget.authService.signIn(
+        email: _email.text,
+        password: _password.text,
+      );
+      session = await widget.authService.getSession();
+    }
+    if (session == null || session['user'] == null) {
+      throw StateError('Verified account has no active session');
+    }
+    // Only the configured, verified owner email can claim the first owner role.
+    try {
+      await widget.authService.claimFirstOwner();
+    } catch (_) {
+      // Ordinary users and already-claimed installations continue normally.
+    }
+    if (mounted) widget.onAuthenticated();
   }
 
   @override
@@ -206,6 +287,22 @@ class _LoginScreenState extends State<LoginScreen> {
                               ? 'كلمة المرور يجب ألا تقل عن 8 أحرف'
                               : null,
                         ),
+                        if (_awaitingVerification) ...[
+                          const SizedBox(height: 14),
+                          TextFormField(
+                            controller: _otp,
+                            keyboardType: TextInputType.number,
+                            maxLength: 6,
+                            textAlign: TextAlign.center,
+                            decoration: const InputDecoration(
+                              labelText: 'رمز التحقق من البريد',
+                              hintText: '000000',
+                              prefixIcon: Icon(Icons.mark_email_read_outlined),
+                              border: OutlineInputBorder(),
+                              counterText: '',
+                            ),
+                          ),
+                        ],
                         if (_message != null) ...[
                           const SizedBox(height: 14),
                           Text(
@@ -220,29 +317,37 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
                         const SizedBox(height: 20),
                         FilledButton(
-                          onPressed: _busy ? null : _submit,
+                          onPressed: _busy ? null : (_awaitingVerification ? _verifyOtp : _submit),
                           style: FilledButton.styleFrom(
                             backgroundColor: const Color(0xFF81245F),
                             padding: const EdgeInsets.symmetric(vertical: 15),
                           ),
                           child: Text(_busy
                               ? 'جارٍ التنفيذ...'
-                              : _isRegister
-                                  ? 'إنشاء الحساب'
-                                  : 'دخول'),
+                              : _awaitingVerification
+                                  ? 'تأكيد البريد الإلكتروني'
+                                  : _isRegister
+                                      ? 'إنشاء الحساب'
+                                      : 'دخول'),
                         ),
                         const SizedBox(height: 12),
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() {
-                                    _isRegister = !_isRegister;
-                                    _message = null;
-                                  }),
-                          child: Text(_isRegister
-                              ? 'لديك حساب؟ سجّل الدخول'
-                              : 'ليس لديك حساب؟ أنشئ حساباً'),
-                        ),
+                        if (_awaitingVerification)
+                          TextButton(
+                            onPressed: _busy ? null : _resendOtp,
+                            child: const Text('إعادة إرسال رمز التحقق'),
+                          )
+                        else
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() {
+                                      _isRegister = !_isRegister;
+                                      _message = null;
+                                    }),
+                            child: Text(_isRegister
+                                ? 'لديك حساب؟ سجّل الدخول'
+                                : 'ليس لديك حساب؟ أنشئ حساباً'),
+                          ),
                         const SizedBox(height: 4),
                         const Text(
                           'المحفظة داخلية وغير قابلة للسحب النقدي. النقاط والتوكنز وحدات غير نقدية.',
