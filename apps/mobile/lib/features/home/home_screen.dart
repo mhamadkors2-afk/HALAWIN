@@ -421,7 +421,7 @@ class _HomeScreenState extends State<HomeScreen> {
         color: Theme.of(context).colorScheme.errorContainer,
         child: Padding(
           padding: const EdgeInsets.all(14),
-          child: Text(_error!, style: const TextStyle(color: Color(0xFF9D3A27))),
+          child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ),
       );
 }
