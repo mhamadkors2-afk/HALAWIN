@@ -152,6 +152,122 @@ app.put('/api/v1/me/profile', async (c) => {
 });
 
 
+
+app.get('/api/v1/economy/balances', async (c) => {
+  if (!pool || !jwks || !authBaseUrl) {
+    return c.json({ error: 'service_not_configured' }, 503);
+  }
+
+  const authorization = c.req.header('Authorization');
+  const token = authorization?.startsWith('Bearer ')
+    ? authorization.slice('Bearer '.length)
+    : '';
+  if (!token) return c.json({ error: 'unauthorized' }, 401);
+
+  let userId: string;
+  try {
+    const { payload } = await jwtVerify(token, jwks, { issuer: authBaseUrl });
+    if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
+    userId = payload.sub;
+  } catch {
+    return c.json({ error: 'unauthorized' }, 401);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const account = await client.query(
+      'SELECT account_status FROM public.user_profiles WHERE user_id = $1::uuid',
+      [userId],
+    );
+    if (account.rows[0]?.account_status === 'suspended' ||
+        account.rows[0]?.account_status === 'closed') {
+      await client.query('ROLLBACK');
+      return c.json({ error: 'account_restricted' }, 403);
+    }
+
+    await client.query(
+      `INSERT INTO public.ledger_accounts (owner_user_id, unit_code, account_kind)
+       SELECT $1::uuid, code, 'user'
+       FROM public.economy_units
+       WHERE enabled = true
+       ON CONFLICT DO NOTHING`,
+      [userId],
+    );
+
+    const balances = await client.query(
+      `SELECT unit_code, balance::text AS balance
+       FROM public.ledger_account_balances
+       WHERE owner_user_id = $1::uuid
+       ORDER BY unit_code`,
+      [userId],
+    );
+
+    await client.query('COMMIT');
+    return c.json({
+      balances: balances.rows,
+      policy: {
+        wallet: 'internal_non_cash',
+        points: 'rewards_only',
+        tokens: 'non_cash_platform_units',
+        cashWithdrawals: false,
+      },
+    });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    console.error('Economy balance lookup failed', error);
+    return c.json({ error: 'economy_unavailable' }, 500);
+  } finally {
+    client.release();
+  }
+});
+
+app.get('/api/v1/economy/transactions', async (c) => {
+  if (!pool || !jwks || !authBaseUrl) {
+    return c.json({ error: 'service_not_configured' }, 503);
+  }
+
+  const authorization = c.req.header('Authorization');
+  const token = authorization?.startsWith('Bearer ')
+    ? authorization.slice('Bearer '.length)
+    : '';
+  if (!token) return c.json({ error: 'unauthorized' }, 401);
+
+  let userId: string;
+  try {
+    const { payload } = await jwtVerify(token, jwks, { issuer: authBaseUrl });
+    if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
+    userId = payload.sub;
+  } catch {
+    return c.json({ error: 'unauthorized' }, 401);
+  }
+
+  const requestedLimit = Number(c.req.query('limit') ?? 20);
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.min(50, Math.max(1, Math.trunc(requestedLimit)))
+    : 20;
+
+  try {
+    const result = await pool.query(
+      `SELECT t.id, t.unit_code, t.transaction_type, t.source_type,
+              e.side, e.amount::text AS amount, t.created_at
+       FROM public.ledger_transactions t
+       JOIN public.ledger_entries e ON e.transaction_id = t.id
+       JOIN public.ledger_accounts a ON a.id = e.account_id
+       WHERE a.owner_user_id = $1::uuid
+         AND t.status IN ('posted', 'reversed')
+       ORDER BY t.created_at DESC, e.id DESC
+       LIMIT $2`,
+      [userId, limit],
+    );
+    return c.json({ transactions: result.rows });
+  } catch (error) {
+    console.error('Economy history lookup failed', error);
+    return c.json({ error: 'economy_unavailable' }, 500);
+  }
+});
+
 app.get('/api/v1/admin/me', async (c) => {
   if (!pool || !jwks || !authBaseUrl) {
     return c.json({ error: 'service_not_configured' }, 503);
