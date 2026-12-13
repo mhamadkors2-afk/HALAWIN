@@ -85,6 +85,15 @@ class NeonAuthService {
     return token;
   }
 
+  Future<void> claimFirstOwner() async {
+    if (_apiDio == null) return;
+    final jwt = await getJwt();
+    await _apiDio!.post(
+      '/api/v1/admin/bootstrap/claim-first-owner',
+      options: Options(headers: {'Authorization': 'Bearer $jwt'}),
+    );
+  }
+
   Future<Map<String, dynamic>> getCurrentUser() async {
     if (_apiDio == null) {
       throw StateError('HALAWIN API URL is not configured');
