@@ -50,7 +50,10 @@ jobs:
           cache: true
       - name: Generate Android platform files
         working-directory: apps/mobile
-        run: flutter create --platforms=android --project-name=halawin --org=com.halawin .
+        run: |
+          flutter create --platforms=android --project-name=halawin --org=com.halawin /tmp/halawin_android
+          mkdir -p android
+          cp -R /tmp/halawin_android/android/. android/
       - name: Resolve packages and analyze
         working-directory: apps/mobile
         run: |
