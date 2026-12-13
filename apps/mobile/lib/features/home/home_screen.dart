@@ -227,7 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
           else
             ..._transactions.map(_transactionTile),
           const SizedBox(height: 20),
-          const Text(
+          Text(
             'الأرصدة في هذه المرحلة داخلية وغير قابلة للسحب النقدي أو التحويل إلى أموال حقيقية.',
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.5, fontSize: 12),
           ),
@@ -247,14 +247,14 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Row(children: [
                 const CircleAvatar(
                   radius: 28,
-                  backgroundColor: Color(0xFF81245F),
+                  backgroundColor: HalawinPalette.plum,
                   child: Icon(Icons.person_rounded, color: Colors.white, size: 30),
                 ),
                 const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(_displayName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
-                  Text(_email, style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                  Text(_email, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
                 ])),
               ]),
             ),
@@ -309,12 +309,12 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: HalawinPalette.ink)),
           const SizedBox(height: 3),
-          Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          Text(subtitle, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ],
       );
 
   Widget _balanceCard(String title, String amount, IconData icon, {bool wide = false}) => Card(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         child: Padding(
           padding: EdgeInsets.all(wide ? 16 : 12),
           child: Row(
@@ -322,7 +322,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Icon(icon, color: HalawinPalette.plum, size: wide ? 25 : 21),
               SizedBox(width: wide ? 12 : 7),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: TextStyle(fontSize: wide ? 14 : 11, color: Colors.black54)),
+                Text(title, style: TextStyle(fontSize: wide ? 14 : 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                 const SizedBox(height: 4),
                 Text(_loading ? '…' : amount, style: TextStyle(fontWeight: FontWeight.w900, fontSize: wide ? 20 : 16, color: HalawinPalette.plum)),
               ])),
@@ -362,7 +362,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _statusTile(IconData icon, String title, String subtitle, String status) => Card(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         child: ListTile(
           leading: Icon(icon, color: HalawinPalette.plum, size: 28),
           title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -372,7 +372,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
 
   Widget _largeFeature(IconData icon, String title, String description, String status) => Card(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         margin: const EdgeInsets.only(bottom: 11),
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -390,7 +390,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final unit = row['unit_code']?.toString() ?? '';
     final incoming = side == 'credit';
     return Card(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       child: ListTile(
         leading: Icon(incoming ? Icons.south_west_rounded : Icons.north_east_rounded,
             color: incoming ? Colors.green : Colors.deepOrange),
@@ -411,12 +411,12 @@ class _HomeScreenState extends State<HomeScreen> {
       );
 
   Widget _emptyCard(String message) => Card(
-        color: Colors.white,
+        color: Theme.of(context).colorScheme.surface,
         child: Padding(padding: const EdgeInsets.all(18), child: Text(message, textAlign: TextAlign.center)),
       );
 
   Widget _errorCard() => Card(
-        color: const Color(0xFFFFF0EC),
+        color: Theme.of(context).colorScheme.errorContainer,
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Text(_error!, style: const TextStyle(color: Color(0xFF9D3A27))),
