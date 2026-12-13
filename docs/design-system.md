@@ -6,7 +6,7 @@ Status: approved initial design baseline — 2026-12-14.
 - Name: HALAWIN (Arabic display: هلا وين)
 - Tagline: PLAY • CONNECT • WIN
 - Positioning: premium digital entertainment, social connection and rewards.
-- Logo lockup: independent emblem + HALAWIN wordmark. The emblem is a compact geometric H/spark concept. Current H mark is a temporary vector-like typographic placeholder, not final commissioned artwork.
+- Logo lockup: independent emblem + HALAWIN wordmark. The first vector emblem is implemented as an SVG for Admin and a matching CustomPainter widget for Flutter: geometric H, gold sparkle and teal accent. This is the initial approved digital mark; it can be refined after visual review.
 
 ## Core palette
 - Midnight Violet: #17152F
