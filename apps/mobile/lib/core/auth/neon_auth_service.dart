@@ -18,15 +18,24 @@ class NeonAuthService {
       storage: FileStorage('${directory.path}/halawin_auth_cookies'),
     );
 
+    final authUri = Uri.parse(AppConfig.authBaseUrl);
+    if (!authUri.hasScheme || authUri.host.isEmpty) {
+      throw StateError('HALAWIN_AUTH_URL must be an absolute URL');
+    }
     final authBase = AppConfig.authBaseUrl.endsWith('/')
         ? AppConfig.authBaseUrl
         : '${AppConfig.authBaseUrl}/';
 
+    // Native Android requests do not receive a browser Origin header automatically.
+    // Better Auth needs Origin to resolve relative callback URLs safely.
     _authDio = Dio(BaseOptions(
       baseUrl: authBase,
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 20),
-      headers: {'Content-Type': 'application/json'},
+      headers: {
+        'Content-Type': 'application/json',
+        'Origin': authUri.origin,
+      },
     ))..interceptors.add(CookieManager(_cookieJar!));
 
     if (AppConfig.apiBaseUrl.isNotEmpty) {
