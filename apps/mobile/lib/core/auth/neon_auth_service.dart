@@ -64,6 +64,25 @@ class NeonAuthService {
     });
   }
 
+  Future<void> sendVerificationOtp(String email) async {
+    await initialize();
+    await _authDio!.post('email-otp/send-verification-otp', data: {
+      'email': email.trim(),
+      'type': 'email-verification',
+    });
+  }
+
+  Future<void> verifyEmailOtp({
+    required String email,
+    required String otp,
+  }) async {
+    await initialize();
+    await _authDio!.post('email-otp/verify-email', data: {
+      'email': email.trim(),
+      'otp': otp.trim(),
+    });
+  }
+
   Future<Map<String, dynamic>?> getSession() async {
     await initialize();
     final response = await _authDio!.get('get-session');
