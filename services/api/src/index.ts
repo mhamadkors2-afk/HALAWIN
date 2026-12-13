@@ -48,6 +48,57 @@ app.get('/health/database', async (c) => {
   }
 });
 
+
+app.get('/api/v1/public/overview', async (c) => {
+  if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+  try {
+    const [room, radio, contests, quizzes, tasks, gifts] = await Promise.all([
+      pool.query(
+        `SELECT code, title, description, status, admin_only_publish,
+                allow_comments, allow_reactions, allow_gifts, scheduled_at
+         FROM public.live_rooms WHERE code = 'main' LIMIT 1`,
+      ),
+      pool.query(
+        `SELECT code, title, description, stream_url, is_active, sort_order
+         FROM public.radio_channels WHERE is_active = true
+         ORDER BY sort_order, title`,
+      ),
+      pool.query(
+        `SELECT id, title, description, status, starts_at, ends_at
+         FROM public.contests WHERE status IN ('scheduled','active')
+         ORDER BY starts_at NULLS LAST LIMIT 20`,
+      ),
+      pool.query(
+        `SELECT id, title, description, status, starts_at, ends_at, points_reward::text
+         FROM public.quiz_campaigns WHERE status IN ('scheduled','active')
+         ORDER BY starts_at NULLS LAST LIMIT 20`,
+      ),
+      pool.query(
+        `SELECT code, title, description, task_type, target_value::text,
+                reward_points::text, starts_at, ends_at
+         FROM public.reward_tasks WHERE is_active = true
+         ORDER BY created_at DESC LIMIT 30`,
+      ),
+      pool.query(
+        `SELECT code, title, icon_key, token_cost::text
+         FROM public.gift_catalog WHERE is_active = true
+         ORDER BY sort_order, title`,
+      ),
+    ]);
+    return c.json({
+      room: room.rows[0] ?? null,
+      radio: radio.rows,
+      contests: contests.rows,
+      quizzes: quizzes.rows,
+      tasks: tasks.rows,
+      gifts: gifts.rows,
+    });
+  } catch (error) {
+    console.error('Public overview failed', error);
+    return c.json({ error: 'overview_unavailable' }, 500);
+  }
+});
+
 app.get('/api/v1/me', async (c) => {
   if (!pool || !jwks || !authBaseUrl) {
     return c.json({ error: 'service_not_configured' }, 503);
