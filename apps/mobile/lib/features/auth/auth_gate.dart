@@ -69,6 +69,6 @@ class _AuthGateState extends State<AuthGate> {
       );
     }
 
-    return HomeScreen(onSignOut: _signOut);
+    return HomeScreen(authService: widget.authService, onSignOut: _signOut);
   }
 }
