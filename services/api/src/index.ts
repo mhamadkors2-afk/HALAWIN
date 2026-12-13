@@ -358,6 +358,65 @@ app.get('/api/v1/admin/me', async (c) => {
 });
 
 
+
+app.get('/api/v1/admin/dashboard', async (c) => {
+  if (!pool || !jwks || !authBaseUrl) {
+    return c.json({ error: 'service_not_configured' }, 503);
+  }
+  const authorization = c.req.header('Authorization');
+  const token = authorization?.startsWith('Bearer ')
+    ? authorization.slice('Bearer '.length)
+    : '';
+  if (!token) return c.json({ error: 'unauthorized' }, 401);
+
+  let userId: string;
+  try {
+    const { payload } = await jwtVerify(token, jwks, { issuer: authBaseUrl });
+    if (typeof payload.sub !== 'string') return c.json({ error: 'unauthorized' }, 401);
+    userId = payload.sub;
+  } catch {
+    return c.json({ error: 'unauthorized' }, 401);
+  }
+
+  try {
+    const access = await pool.query(
+      `SELECT bool_or(p.code = 'dashboard.read') AS allowed
+       FROM public.admin_user_roles ur
+       JOIN public.admin_role_permissions rp ON rp.role_id = ur.role_id
+       JOIN public.admin_permissions p ON p.id = rp.permission_id
+       WHERE ur.user_id = $1::uuid`,
+      [userId],
+    );
+    if (access.rows[0]?.allowed !== true) {
+      return c.json({ error: 'permission_required' }, 403);
+    }
+
+    const [users, transactions, contests, quizzes, tasks, room, radio] = await Promise.all([
+      pool.query('SELECT count(*)::text AS count FROM neon_auth."user"'),
+      pool.query(`SELECT unit_code, count(*)::text AS count
+                  FROM public.ledger_transactions
+                  WHERE status IN ('posted','reversed') GROUP BY unit_code`),
+      pool.query(`SELECT status, count(*)::text AS count FROM public.contests GROUP BY status`),
+      pool.query(`SELECT status, count(*)::text AS count FROM public.quiz_campaigns GROUP BY status`),
+      pool.query('SELECT count(*)::text AS count FROM public.reward_tasks WHERE is_active = true'),
+      pool.query(`SELECT status FROM public.live_rooms WHERE code = 'main' LIMIT 1`),
+      pool.query('SELECT count(*)::text AS count FROM public.radio_channels WHERE is_active = true'),
+    ]);
+    return c.json({
+      users: users.rows[0]?.count ?? '0',
+      transactions: transactions.rows,
+      contests: contests.rows,
+      quizzes: quizzes.rows,
+      activeTasks: tasks.rows[0]?.count ?? '0',
+      roomStatus: room.rows[0]?.status ?? 'missing',
+      activeRadioChannels: radio.rows[0]?.count ?? '0',
+    });
+  } catch (error) {
+    console.error('Admin dashboard query failed', error);
+    return c.json({ error: 'dashboard_unavailable' }, 500);
+  }
+});
+
 app.post('/api/v1/admin/bootstrap/claim-first-owner', async (c) => {
   if (!pool || !jwks || !authBaseUrl) {
     return c.json({ error: 'service_not_configured' }, 503);
