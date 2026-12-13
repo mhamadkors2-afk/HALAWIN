@@ -12,11 +12,11 @@ class HalawinPalette {
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
-    required this.authService,
+    this.authService,
     this.onSignOut,
   });
 
-  final NeonAuthService authService;
+  final NeonAuthService? authService;
   final Future<void> Function()? onSignOut;
 
   @override
@@ -41,16 +41,20 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadAccount() async {
+    if (widget.authService == null) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final results = await Future.wait([
-        widget.authService.getCurrentUser(),
-        widget.authService.getEconomyBalances(),
-        widget.authService.getEconomyTransactions(),
-        widget.authService.getPublicOverview(),
+        widget.authService!.getCurrentUser(),
+        widget.authService!.getEconomyBalances(),
+        widget.authService!.getEconomyTransactions(),
+        widget.authService!.getPublicOverview(),
       ]);
       final userData = results[0] as Map<String, dynamic>;
       final economyData = results[1] as Map<String, dynamic>;
