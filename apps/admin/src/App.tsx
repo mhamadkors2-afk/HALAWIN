@@ -1,4 +1,11 @@
-import { Activity, AudioLines, Gift, LayoutDashboard, Radio, Settings, ShieldCheck, Users, Wallet } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Activity, AudioLines, Gift, LayoutDashboard, LogOut, Radio,
+  Settings, ShieldCheck, Users, Wallet,
+} from 'lucide-react';
+import { authClient } from './auth';
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787';
 
 const sections = [
   { label: 'الرئيسية', icon: LayoutDashboard },
@@ -11,7 +18,124 @@ const sections = [
   { label: 'الإعدادات', icon: Settings },
 ];
 
+type AccessState = 'loading' | 'signed_out' | 'not_admin' | 'ready' | 'error';
+
 export default function App() {
+  const [access, setAccess] = useState<AccessState>('loading');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [currentEmail, setCurrentEmail] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const verifyAdmin = useCallback(async () => {
+    const sessionResult = await authClient.getSession();
+    const user = sessionResult.data?.user;
+    if (!user) {
+      setAccess('signed_out');
+      setCurrentEmail('');
+      return;
+    }
+
+    const tokenResult = await authClient.token();
+    const token = tokenResult.data?.token;
+    if (!token) {
+      setAccess('error');
+      setMessage('تعذر الحصول على رمز جلسة آمن.');
+      return;
+    }
+
+    const response = await fetch(`${API_BASE}/api/v1/admin/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    if (response.status === 403) {
+      setAccess('not_admin');
+      setCurrentEmail(user.email ?? '');
+      return;
+    }
+    if (!response.ok) {
+      setAccess('error');
+      setMessage('تعذر التحقق من صلاحيات لوحة الإدارة. تحقق من تشغيل الخادم.');
+      return;
+    }
+
+    setCurrentEmail(user.email ?? '');
+    setAccess('ready');
+  }, []);
+
+  useEffect(() => {
+    void verifyAdmin().catch(() => {
+      setAccess('error');
+      setMessage('تعذر الاتصال بخدمة المصادقة.');
+    });
+  }, [verifyAdmin]);
+
+  async function handleSignIn(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await authClient.signIn.email({ email, password });
+      if (result.error) {
+        setMessage('تعذر تسجيل الدخول. تحقق من البريد الإلكتروني وكلمة المرور.');
+        return;
+      }
+      await verifyAdmin();
+    } catch {
+      setMessage('تعذر الاتصال بخدمة تسجيل الدخول.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSignOut() {
+    await authClient.signOut();
+    setAccess('signed_out');
+    setCurrentEmail('');
+  }
+
+  if (access === 'loading') {
+    return <div className="auth-screen"><div className="auth-card">جارٍ التحقق من الجلسة...</div></div>;
+  }
+
+  if (access === 'signed_out' || access === 'error') {
+    return (
+      <div className="auth-screen">
+        <form className="auth-card" onSubmit={handleSignIn}>
+          <div className="brand auth-brand">HALAWIN <span>ADMIN</span></div>
+          <p className="eyebrow">SECURE ADMINISTRATION</p>
+          <h1>تسجيل دخول الإدارة</h1>
+          <p className="auth-copy">استخدم حساب HALAWIN المصرّح له بالإدارة.</p>
+          <label>البريد الإلكتروني</label>
+          <input type="email" autoComplete="username" value={email}
+            onChange={(event) => setEmail(event.target.value)} required />
+          <label>كلمة المرور</label>
+          <input type="password" autoComplete="current-password" value={password}
+            onChange={(event) => setPassword(event.target.value)} required />
+          {message && <p className="auth-error">{message}</p>}
+          <button className="auth-submit" type="submit" disabled={busy}>
+            {busy ? 'جارٍ التحقق...' : 'دخول آمن'}
+          </button>
+          <small>تتم مراجعة صلاحية المدير من الخادم، وليس من واجهة المتصفح.</small>
+        </form>
+      </div>
+    );
+  }
+
+  if (access === 'not_admin') {
+    return (
+      <div className="auth-screen">
+        <div className="auth-card">
+          <div className="brand auth-brand">HALAWIN <span>ADMIN</span></div>
+          <h1>لا توجد صلاحية إدارة</h1>
+          <p className="auth-copy">الحساب {currentEmail} مسجل، لكنه غير مرتبط بدور إداري في المنصة.</p>
+          <button className="auth-submit" onClick={handleSignOut}>تسجيل الخروج</button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="admin-shell">
       <aside className="sidebar">
@@ -34,23 +158,28 @@ export default function App() {
             <div className="eyebrow">HALAWIN CONTROL CENTER</div>
             <h1>لوحة الإدارة</h1>
           </div>
-          <div className="admin-chip"><span className="status-dot" /> وضع التطوير</div>
+          <div className="admin-chip">
+            <span className="status-dot" /> {currentEmail}
+            <button className="logout-button" onClick={handleSignOut} title="تسجيل الخروج">
+              <LogOut size={16} />
+            </button>
+          </div>
         </header>
 
         <section className="welcome">
           <div>
             <p className="eyebrow">مرحباً بك في HALAWIN</p>
             <h2>إدارة المنصة من مكان واحد</h2>
-            <p>هذه هي الواجهة الأولية. ستُفعّل الأقسام بعد ربط المصادقة والخادم وقاعدة البيانات.</p>
+            <p>تم التحقق من جلسة الدخول والصلاحية الإدارية عبر الخادم.</p>
           </div>
           <div className="welcome-mark">H</div>
         </section>
 
         <section className="stat-grid">
           {[
-            ['المستخدمون', '—', 'بانتظار ربط قاعدة البيانات'],
-            ['حركة المحفظة', '—', 'دفتر الحسابات غير مفعّل بعد'],
-            ['المكافآت', '—', 'لم تُنشأ قواعد المكافآت بعد'],
+            ['المستخدمون', '—', 'بانتظار ربط بيانات المستخدمين'],
+            ['حركة المحفظة', '—', 'دفتر الحسابات قيد التطوير'],
+            ['المكافآت', '—', 'قواعد المكافآت لم تُفعّل بعد'],
             ['الغرفة المباشرة', 'مغلقة', 'الإعداد المعتمد للإطلاق الأول'],
           ].map(([label, value, note]) => (
             <article className="stat-card" key={label}>
@@ -65,7 +194,7 @@ export default function App() {
           <ShieldCheck size={20} />
           <div>
             <strong>حالة آمنة مبدئية</strong>
-            <p>لا توجد عمليات دفع حقيقية أو سحب نقدي. لن تُنفّذ تغييرات اقتصادية قبل بناء صلاحيات الخادم وسجل العمليات.</p>
+            <p>لا توجد عمليات دفع حقيقية أو سحب نقدي. لن تُنفّذ تغييرات اقتصادية قبل اكتمال صلاحيات الخادم وسجل العمليات.</p>
           </div>
         </section>
       </main>
