@@ -14,7 +14,7 @@ void main() {
     );
 
     expect(find.text('HALAWIN'), findsOneWidget);
-    expect(find.text('عالمك للترفيه والجوائز'), findsOneWidget);
+    expect(find.text('أهلاً عضو هلا وين'), findsOneWidget);
     expect(find.text('المسابقات'), findsOneWidget);
   });
 }
