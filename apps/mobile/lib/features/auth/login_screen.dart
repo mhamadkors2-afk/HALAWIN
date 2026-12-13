@@ -66,6 +66,13 @@ class _LoginScreenState extends State<LoginScreen> {
           _messageIsError = false;
         });
       } else {
+        // The API grants super_admin only when this verified email matches
+        // HALAWIN_OWNER_EMAIL and no first owner has already been claimed.
+        try {
+          await widget.authService.claimFirstOwner();
+        } catch (_) {
+          // Ordinary users and already-claimed installations continue normally.
+        }
         widget.onAuthenticated();
       }
     } on DioException catch (error) {
