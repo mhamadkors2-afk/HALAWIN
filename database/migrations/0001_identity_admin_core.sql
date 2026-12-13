@@ -1,6 +1,6 @@
 -- HALAWIN migration 0001: identity, administration, and account safety.
 -- Requires Neon Managed Better Auth to be enabled on this branch.
--- This migration intentionally does not create wallet/ledger tables; those are
+-- This migration intentionally does not create wallet/ledger tables. Those are
 -- introduced after the accounting invariants and posting flow are implemented.
 
 CREATE TABLE IF NOT EXISTS public.user_profiles (
