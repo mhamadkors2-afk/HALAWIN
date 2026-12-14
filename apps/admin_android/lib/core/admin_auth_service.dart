@@ -104,6 +104,63 @@ class AdminAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> getLiveRoom() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/live-room', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> saveLiveRoom({
+    required String title,
+    required String description,
+    required String status,
+    required bool adminOnlyPublish,
+    required String streamUrl,
+  }) async {
+    await initialize();
+    final response = await _api.put('/api/v1/admin/live-room', data: {
+      'title': title,
+      'description': description,
+      'status': status,
+      'adminOnlyPublish': adminOnlyPublish,
+      'streamUrl': streamUrl.trim().isEmpty ? null : streamUrl.trim(),
+    }, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> getRadioChannels() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/radio/channels', options: _authOptions);
+    final rows = (response.data as Map)['channels'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> saveRadioChannel({
+    String? id,
+    required String code,
+    required String title,
+    required String description,
+    required String streamUrl,
+    required bool isActive,
+    required int sortOrder,
+  }) async {
+    await initialize();
+    final data = {
+      'code': code,
+      'title': title,
+      'description': description,
+      'streamUrl': streamUrl.trim().isEmpty ? null : streamUrl.trim(),
+      'isActive': isActive,
+      'sortOrder': sortOrder,
+    };
+    if (id == null) {
+      await _api.post('/api/v1/admin/radio/channels', data: data, options: _authOptions);
+    } else {
+      await _api.put('/api/v1/admin/radio/channels/$id', data: data, options: _authOptions);
+    }
+  }
+
   Future<void> signOut() async {
     _cookie = null;
     _jwt = null;
