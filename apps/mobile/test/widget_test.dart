@@ -15,6 +15,8 @@ void main() {
 
     expect(find.text('HALAWIN'), findsOneWidget);
     expect(find.text('أهلاً عضو هلا وين'), findsOneWidget);
+    await tester.tap(find.text('اكتشف'));
+    await tester.pumpAndSettle();
     expect(find.text('المسابقات'), findsOneWidget);
   });
 }
