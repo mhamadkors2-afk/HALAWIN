@@ -32,6 +32,23 @@ class NeonAuthService {
     await _secureStorage.write(key: _tokenKey, value: _token);
   }
 
+  /// Safe transport probe: never sends credentials or user identifiers.
+  Future<String> probeApi() async {
+    await initialize();
+    try {
+      final response = await _apiDio!.get('/health');
+      final data = response.data;
+      final service = data is Map ? data['service'] : null;
+      return 'فحص الاتصال نجح (HTTP ${response.statusCode})'
+          '${service == 'halawin-api' ? '؛ وصلنا إلى خادم HALAWIN.' : '.'}';
+    } on DioException catch (error) {
+      return 'فشل فحص الاتصال: ${error.type.name}'
+          '${error.error == null ? '' : ' / ${error.error.runtimeType}'}';
+    } catch (error) {
+      return 'فشل فحص الاتصال: ${error.runtimeType}';
+    }
+  }
+
   Future<void> signUp({required String phone, required String password, String? referralCode}) async {
     await initialize();
     final response = await _apiDio!.post('/api/v1/auth/register', data: {
