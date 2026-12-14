@@ -454,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           _sectionTitle('اكتشف', 'مساحات هلا وين'),
           const SizedBox(height: 14),
-          _featureActionCard(Icons.emoji_events_rounded, 'المسابقات والاختبارات', 'شارك في المسابقات واختبر معلوماتك واحصل على نقاط المكافآت.', 'استعرض الأنشطة', _openActivities),
+          _featureActionCard(Icons.emoji_events_rounded, 'المسابقات', 'شارك في المسابقات والاختبارات واختبر معلوماتك واحصل على نقاط المكافآت.', 'استعرض الأنشطة', _openActivities),
           _featureActionCard(Icons.casino_rounded, 'عجلة الجوائز', 'احتمالات معلنة وجوائز متعددة مع نتيجة يحددها الخادم.', 'افتح العجلة', _openWheel),
           _featureActionCard(Icons.workspace_premium_rounded, 'اشتراكات HALAWIN', 'باقات ومزايا إضافية تُشترى بالتوكنز الداخلية.', 'استعرض الباقات', _openSubscriptions),
           _featureActionCard(Icons.storefront_rounded, 'متجر HALAWIN', 'منتجات وجوائز تُطلب بالتوكنز وتُجهّز بعد مراجعة الإدارة.', 'تصفح المنتجات', _openMarketplace),
@@ -682,7 +682,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _featureGrid() {
     const features = [
-      (Icons.emoji_events_rounded, 'المسابقات'),
+      (Icons.emoji_events_rounded, 'تحديات المسابقات'),
       (Icons.quiz_rounded, 'الاختبارات'),
       (Icons.casino_rounded, 'عجلة الجوائز'),
       (Icons.radio_rounded, 'الراديو'),

@@ -592,7 +592,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
            child: ListTile(
              title: Text(title.isEmpty ? code : title, style: const TextStyle(fontWeight: FontWeight.w800)),
              subtitle: Text('${(bps / 100).toStringAsFixed(2)}% • تقريباً $expected مرة من كل 1000 لفة • $type'),
-             trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                IconButton(onPressed: _busy ? null : () => _editWheelSegment(segment), icon: const Icon(Icons.edit_outlined)),
                IconButton(onPressed: _busy ? null : () => setState(() => _wheelSegments.removeWhere((row) => row['code']?.toString() == code)), icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent)),
              ]),

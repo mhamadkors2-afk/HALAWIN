@@ -271,6 +271,44 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     if (mounted) setState(() {});
   }
 
+  Widget _activityList(
+    List<Map<String, dynamic>> rows,
+    Widget Function(Map<String, dynamic>) builder,
+    String emptyText,
+  ) {
+    if (rows.isEmpty) {
+      return Center(child: Text(emptyText, style: const TextStyle(color: Colors.grey, fontSize: 12)));
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      itemCount: rows.length,
+      separatorBuilder: (_, __) => const Divider(height: 1),
+      itemBuilder: (_, index) => builder(rows[index]),
+    );
+  }
+
+  IconData _reactionIcon(String? code) => switch (code) {
+    'like' => Icons.thumb_up_alt_rounded,
+    'laugh' => Icons.sentiment_very_satisfied_rounded,
+    'cry' => Icons.sentiment_dissatisfied_rounded,
+    'happy' => Icons.mood_rounded,
+    'angry' => Icons.sentiment_very_dissatisfied_rounded,
+    'heart' => Icons.favorite_rounded,
+    'clap' => Icons.waving_hand_rounded,
+    _ => Icons.auto_awesome_rounded,
+  };
+
+  String _reactionLabel(String? code) => switch (code) {
+    'like' => 'إعجاب',
+    'laugh' => 'يضحك',
+    'cry' => 'يبكي',
+    'happy' => 'سعيد',
+    'angry' => 'غاضب',
+    'heart' => 'قلب',
+    'clap' => 'تصفيق',
+    _ => 'تفاعل',
+  };
+
   @override
   Widget build(BuildContext context) {
     const violet = Color(0xFF7548E8);
