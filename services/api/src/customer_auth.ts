@@ -3120,10 +3120,19 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     const body=await c.req.json().catch(()=>null) as any;
     const code=typeof body?.giftCode==='string'?body.giftCode.trim():'';
     const quantity=Number(body?.quantity??1);
-    if(!/^[a-z0-9_-]{2,40}$/.test(code)||!Number.isInteger(quantity)||quantity<1||quantity>100)return c.json({error:'validation_error'},400);
+    const idempotencyKey=typeof body?.idempotencyKey==='string'?body.idempotencyKey.trim():'';
+    if(!/^[a-z0-9_-]{2,40}$/.test(code)||!Number.isInteger(quantity)||quantity<1||quantity>100||idempotencyKey.length<8||idempotencyKey.length>160)return c.json({error:'validation_error'},400);
     const client=await pool.connect();
     try{
       await client.query('BEGIN');
+      const replay=await client.query(
+        'SELECT id,quantity,total_tokens::text,created_at FROM public.live_room_gifts WHERE sender_user_id=$1::uuid AND idempotency_key=$2',
+        [userId,idempotencyKey],
+      );
+      if(replay.rowCount){
+        await client.query('ROLLBACK');
+        return c.json({success:true,gift:replay.rows[0],replayed:true});
+      }
       const room=await client.query("SELECT id,status,allow_gifts FROM public.live_rooms WHERE code='main' FOR UPDATE");
       if(!room.rows[0]||room.rows[0].status!=='live'||room.rows[0].allow_gifts!==true){
         await client.query('ROLLBACK');return c.json({error:'gifts_unavailable'},409);
@@ -3159,10 +3168,10 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
       );
       await client.query("UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",[tx.rows[0].id]);
       const result=await client.query(
-        `INSERT INTO public.live_room_gifts(room_id,sender_user_id,gift_id,quantity,total_tokens,ledger_transaction_id)
-         VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5::bigint,$6::uuid)
+        `INSERT INTO public.live_room_gifts(room_id,sender_user_id,gift_id,quantity,total_tokens,ledger_transaction_id,idempotency_key)
+         VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5::bigint,$6::uuid,$7)
          RETURNING id,quantity,total_tokens::text,created_at`,
-        [room.rows[0].id,userId,gift.rows[0].id,quantity,total.toString(),tx.rows[0].id],
+        [room.rows[0].id,userId,gift.rows[0].id,quantity,total.toString(),tx.rows[0].id,idempotencyKey],
       );
       await client.query('COMMIT');
       return c.json({success:true,gift:result.rows[0],giftTitle:gift.rows[0].title},201);
