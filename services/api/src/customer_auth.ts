@@ -579,6 +579,49 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     } finally { client.release(); }
   });
 
+  routes.post('/api/v1/admin/free-spins/grant', async (c) => {
+    if (!pool) return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if (!actor) return c.json({error:'unauthorized'},401);
+    if (!await can(pool,actor,'wheel.manage')) return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as {
+      userId?:unknown; count?:unknown; reason?:unknown; idempotencyKey?:unknown;
+    }|null;
+    const count=Number(body?.count);
+    if (typeof body?.userId!=='string'||!/^[0-9a-f-]{36}$/i.test(body.userId)||
+        !Number.isInteger(count)||count<1||count>100||
+        typeof body?.reason!=='string'||body.reason.trim().length<3||body.reason.length>500||
+        typeof body?.idempotencyKey!=='string'||body.idempotencyKey.length<8||body.idempotencyKey.length>160) {
+      return c.json({error:'validation_error'},400);
+    }
+    const client=await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const user=await client.query("SELECT id FROM public.app_users WHERE id=$1::uuid AND status='active' FOR UPDATE",[body.userId]);
+      if(user.rowCount!==1){await client.query('ROLLBACK');return c.json({error:'user_not_found'},404);}
+      const inserted=await client.query(
+        `INSERT INTO public.user_free_spins(user_id,source_type,source_id,granted_by)
+         SELECT $1::uuid,'admin',$2||':'||n::text,$3::uuid
+         FROM generate_series(1,$4::int) AS n
+         ON CONFLICT(user_id,source_type,source_id) DO NOTHING
+         RETURNING id`,
+        [body.userId,body.idempotencyKey,actor,count],
+      );
+      if(inserted.rowCount!==count){await client.query('ROLLBACK');return c.json({error:'grant_already_processed'},409);}
+      await client.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'wheel.free_spins_granted','app_user',$2,$3::jsonb)`,
+        [actor,body.userId,JSON.stringify({count,reason:body.reason,idempotencyKey:body.idempotencyKey})],
+      );
+      await client.query('COMMIT');
+      return c.json({success:true,granted:count});
+    } catch(error) {
+      await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Free spin grant failed',error);
+      return c.json({error:'free_spin_grant_failed'},500);
+    } finally {client.release();}
+  });
+
   routes.get('/api/v1/admin/economy/topup-settings', async (c) => {
     if (!pool) return c.json({ error:'service_not_configured' },503);
     const actor = await adminId(c,jwks,issuer);
