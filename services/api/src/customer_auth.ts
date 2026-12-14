@@ -602,7 +602,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
       const inserted=await client.query(
         `INSERT INTO public.user_free_spins(user_id,source_type,source_id,granted_by)
          SELECT $1::uuid,'admin',$2||':'||n::text,$3::uuid
-         FROM generate_series(1,$4::int) AS n
+         FROM generate_series(1,$4::int) AS gs(n)
          ON CONFLICT(user_id,source_type,source_id) DO NOTHING
          RETURNING id`,
         [body.userId,body.idempotencyKey,actor,count],
