@@ -421,7 +421,7 @@ function WheelAdminPanel() {
       <div className="panel-title"><div><h3>مطالبات الجوائز والتسليم</h3><p>كل فوز نقدي أو عيني أو قسيمة أو اشتراك يمر بمراجعة وتوثيق. الجائزة النقدية تُصرف يدوياً خارج المحفظة، ويجب إدخال مرجع إثبات الصرف قبل إغلاق المطالبة.</p></div><ShieldCheck size={22}/></div>
       {claims.length===0?<p className="empty-state">لا توجد مطالبات جوائز بعد.</p>:<div className="orders-list">{claims.map(claim=><article className="order-card" key={String(claim.id)}>
         <div className="order-main"><div><strong>{String(claim.prize_name)}</strong><small>{String(claim.display_name??'مستخدم')} • {String(claim.phone_e164)}</small></div><span className="count-badge">{String(claim.status)}</span></div>
-        <p className="order-note">رمز المطالبة: {String(claim.claim_code??'—')} • {String(claim.inventory_title??claim.prize_type)}</p>
+        <p className="order-note">رمز المطالبة: {String(claim.claim_code??'—')} • {String(claim.inventory_title??claim.prize_type)}{claim.prize_type==='CASH_REWARD'?` • المبلغ: ${String(claim.prize_value)} ${String(claim.currency_code??'SYP')}`:''}</p>
         <div className="button-row">
           {claim.status==='pending_review'&&<button className="approve-button" disabled={busy} onClick={()=>void reviewClaim(claim,'approve')}>اعتماد</button>}
           {claim.status==='approved'&&<button className="approve-button" disabled={busy} onClick={()=>void reviewClaim(claim,'ready')}>جاهز للتسليم</button>}
