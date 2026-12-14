@@ -2394,7 +2394,8 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if (!userId) return c.json({ error: 'unauthorized' }, 401);
     const result = await pool.query(
       `SELECT id,product_code_snapshot,product_title_snapshot,image_url_snapshot,quantity,
-              token_unit_price::text,token_total::text,status,delivery_reference,admin_note,
+              token_unit_price::text,token_total::text,list_token_unit_price::text,
+              discount_percent_snapshot,status,delivery_reference,admin_note,
               created_at,updated_at,delivered_at
        FROM public.market_orders WHERE user_id=$1::uuid
        ORDER BY created_at DESC LIMIT 100`,
