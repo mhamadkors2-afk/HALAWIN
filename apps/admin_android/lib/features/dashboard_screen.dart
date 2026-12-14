@@ -6,6 +6,7 @@ import 'admin_economy_screen.dart';
 import 'market_admin_screen.dart';
 import 'content_admin_screen.dart';
 import 'user_admin_screen.dart';
+import 'finance_report_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.auth, required this.onSignOut});
@@ -121,6 +122,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(height: 10),
               ...[
                 ('المستخدمون', Icons.people_outline, 'إدارة الحسابات والحظر ومراجعة المستخدمين'),
+                ('التقارير المالية', Icons.analytics_outlined, 'التدفقات النقدية والأرصدة والجوائز والمتجر'),
                 ('الشحن والتوكنز', Icons.currency_exchange, 'مراجعة طلبات التحويل وإدارة أرصدة التوكنز'),
                 ('الإحالات والاشتراكات', Icons.group_add_outlined, 'مراجعة الإحالات وخطط الاشتراك'),
                 ('عجلة الجوائز', Icons.casino_outlined, 'الاحتمالات والمخزون والمطالبات'),
@@ -143,11 +145,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                       ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ContentAdminScreen(auth: widget.auth)))
                                       : item.$1 == 'المستخدمون'
                                           ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => UserAdminScreen(auth: widget.auth)))
-                                          : null,
+                                          : item.$1 == 'التقارير المالية'
+                                              ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FinanceReportScreen(auth: widget.auth)))
+                                              : null,
                   leading: Icon(item.$2, color: Theme.of(context).colorScheme.primary),
                   title: Text(item.$1, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(item.$3),
-                  trailing: Icon(item.$1 == 'الشحن والتوكنز' || item.$1 == 'الراديو والغرفة' || item.$1 == 'الإحالات والاشتراكات' || item.$1 == 'عجلة الجوائز' || item.$1 == 'المتجر والمخزون' || item.$1 == 'المسابقات والفعاليات' || item.$1 == 'المستخدمون' ? Icons.chevron_left_rounded : Icons.lock_outline, size: 19),
+                  trailing: Icon(item.$1 == 'الشحن والتوكنز' || item.$1 == 'الراديو والغرفة' || item.$1 == 'الإحالات والاشتراكات' || item.$1 == 'عجلة الجوائز' || item.$1 == 'المتجر والمخزون' || item.$1 == 'المسابقات والفعاليات' || item.$1 == 'المستخدمون' || item.$1 == 'التقارير المالية' ? Icons.chevron_left_rounded : Icons.lock_outline, size: 19),
                 ),
               )),
             ],
