@@ -5,6 +5,7 @@ import '../../core/widgets/halawin_emblem.dart';
 import 'topup_screen.dart';
 import 'wheel_screen.dart';
 import 'wallet_conversion_screen.dart';
+import 'referrals_screen.dart';
 
 class HalawinPalette {
   static const Color plum = Color(0xFF7548E8);
@@ -122,6 +123,13 @@ class _HomeScreenState extends State<HomeScreen> {
         walletBalance: _balance('WALLET'),
         onCompleted: _loadAccount,
       ),
+    ));
+  }
+
+  Future<void> _openReferrals() async {
+    if (widget.authService == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ReferralsScreen(authService: widget.authService!),
     ));
   }
 
@@ -314,6 +322,13 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 10),
           _settingsTile(Icons.verified_user_outlined, 'أمان الحساب', 'تسجيل الدخول برقم الهاتف وكلمة المرور'),
+          Card(child:ListTile(
+            leading:const Icon(Icons.group_add_rounded,color:HalawinPalette.plum),
+            title:const Text('دعوة الأصدقاء'),
+            subtitle:const Text('شارك رمزك وتابع الإحالات والمكافآت'),
+            trailing:const Icon(Icons.chevron_left_rounded),
+            onTap:_openReferrals,
+          )),
           _settingsTile(Icons.language_rounded, 'اللغة', 'العربية'),
           _settingsTile(Icons.info_outline_rounded, 'عن HALAWIN', 'PLAY • CONNECT • WIN'),
           const SizedBox(height: 18),
