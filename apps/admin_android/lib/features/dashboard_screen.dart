@@ -4,6 +4,7 @@ import 'topups_screen.dart';
 import 'radio_room_admin_screen.dart';
 import 'admin_economy_screen.dart';
 import 'market_admin_screen.dart';
+import 'content_admin_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.auth, required this.onSignOut});
@@ -137,11 +138,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AdminEconomyScreen(auth: widget.auth)))
                               : item.$1 == 'المتجر والمخزون'
                                   ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MarketAdminScreen(auth: widget.auth)))
-                                  : null,
+                                  : item.$1 == 'المسابقات والفعاليات'
+                                      ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ContentAdminScreen(auth: widget.auth)))
+                                      : null,
                   leading: Icon(item.$2, color: Theme.of(context).colorScheme.primary),
                   title: Text(item.$1, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(item.$3),
-                  trailing: Icon(item.$1 == 'الشحن والتوكنز' || item.$1 == 'الراديو والغرفة' || item.$1 == 'الإحالات والاشتراكات' || item.$1 == 'عجلة الجوائز' || item.$1 == 'المتجر والمخزون' ? Icons.chevron_left_rounded : Icons.lock_outline, size: 19),
+                  trailing: Icon(item.$1 == 'الشحن والتوكنز' || item.$1 == 'الراديو والغرفة' || item.$1 == 'الإحالات والاشتراكات' || item.$1 == 'عجلة الجوائز' || item.$1 == 'المتجر والمخزون' || item.$1 == 'المسابقات والفعاليات' ? Icons.chevron_left_rounded : Icons.lock_outline, size: 19),
                 ),
               )),
             ],
