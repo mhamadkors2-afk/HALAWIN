@@ -47,6 +47,12 @@ class AdminAuthService {
       await _storage.write(key: _cookieKey, value: _cookie);
     }
     await _loadJwt();
+    // The configured, verified owner may claim the first super-admin role exactly once.
+    await _api.post('/api/v1/admin/bootstrap/claim-first-owner', options: _authOptions)
+        .catchError((_) => Response(
+          requestOptions: RequestOptions(path: '/api/v1/admin/bootstrap/claim-first-owner'),
+          statusCode: 409,
+        ));
     await verifyAdmin();
   }
 
