@@ -82,7 +82,6 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
         .whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
     final programs = (_overview['radioPrograms'] is List ? _overview['radioPrograms'] as List : const [])
         .whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-    final roomLive = room['status'] == 'live' && room['stream_url'] is String;
 
     return Scaffold(
       appBar: AppBar(
