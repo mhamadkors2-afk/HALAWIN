@@ -745,7 +745,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                 'gold' => const [Color(0xFFFFE6A0), Color(0xFFB57A20), Color(0xFFFFD36B)],
                                 _ => const [Color(0xFFC9A7FF), Color(0xFF7548E8), Color(0xFF4A2B9A)],
                               }),
-                              border: profileFrameKey == 'none' ? Border.all(color: violet.withValues(alpha: .18)) : null,
                               border: profileFrameKey == 'none' ? Border.all(color: violet.withValues(alpha: .18)) : Border.all(color: Colors.white.withValues(alpha: .72), width: 1.1),
                               boxShadow: profileFrameKey == 'none' ? null : [
                                 BoxShadow(color: violet.withValues(alpha: .22), blurRadius: 11, spreadRadius: 1, offset: const Offset(0, 3)),
