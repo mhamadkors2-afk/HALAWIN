@@ -529,13 +529,25 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 else
                   ..._comments.map((comment) {
                     final pending = comment['pending'] == true;
+                    final memberTitle = comment['membership_title']?.toString();
+                    final rawBadgeColor = comment['membership_badge_color']?.toString() ?? '#7548E8';
+                    final badgeColor = Color(int.tryParse(rawBadgeColor.replaceFirst('#', 'FF'), radix: 16) ?? 0xFF7548E8);
+                    final styleKey = comment['membership_comment_style']?.toString() ?? 'standard';
+                    final isPremium = memberTitle != null && memberTitle.isNotEmpty;
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.surface,
+                        gradient: isPremium && styleKey != 'standard'
+                            ? LinearGradient(colors: [badgeColor.withValues(alpha: .12), theme.colorScheme.surface])
+                            : null,
+                        color: isPremium && styleKey != 'standard' ? null : theme.colorScheme.surface,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: .45)),
+                        border: Border.all(color: isPremium ? badgeColor.withValues(alpha: .72) : theme.colorScheme.outlineVariant.withValues(alpha: .45),
+                          width: isPremium ? 1.3 : 1),
+                        boxShadow: isPremium && styleKey == 'premium_glow'
+                            ? [BoxShadow(color: badgeColor.withValues(alpha: .20), blurRadius: 18, spreadRadius: 1)]
+                            : null,
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -549,8 +561,29 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                           Expanded(child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(comment['display_name']?.toString() ?? 'عضو',
-                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                              Row(children: [
+                                Flexible(child: Text(comment['display_name']?.toString() ?? 'عضو',
+                                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12,
+                                    color: isPremium ? badgeColor : theme.colorScheme.onSurface))),
+                                if (isPremium) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                    decoration: BoxDecoration(color: badgeColor.withValues(alpha: .15),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(color: badgeColor.withValues(alpha: .55))),
+                                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                      Icon(Icons.workspace_premium_rounded, size: 11, color: badgeColor),
+                                      const SizedBox(width: 3),
+                                      Text(memberTitle, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: badgeColor)),
+                                    ]),
+                                  ),
+                                ],
+                                const Spacer(),
+                                if ((comment['public_id']?.toString() ?? '').isNotEmpty)
+                                  Text(comment['public_id'].toString(), style: TextStyle(fontSize: 9, color: theme.colorScheme.onSurfaceVariant)),
+                              ]),
                               const SizedBox(height: 3),
                               Text(comment['body']?.toString() ?? '', style: const TextStyle(height: 1.35)),
                             ],
