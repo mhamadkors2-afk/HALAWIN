@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   admin:
@@ -41,8 +41,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: halawin-api-deploy
-          path: |
-            services/api/dist/index.js
+          path: services/api/dist/index.js
           if-no-files-found: error
           retention-days: 7
 
@@ -76,3 +75,24 @@ jobs:
           path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+  publish-android:
+    name: Publish public Android APK
+    runs-on: ubuntu-latest
+    needs: [android]
+    if: github.event_name != 'pull_request' && needs.android.result == 'success'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: halawin-android-debug
+          path: release
+      - name: Publish latest APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-debug-latest
+          name: HALAWIN Android Debug — Latest
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: release/app-debug.apk
