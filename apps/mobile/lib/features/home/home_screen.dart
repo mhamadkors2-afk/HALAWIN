@@ -317,6 +317,15 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: _loading ? null : _loadAccount,
             icon: const Icon(Icons.refresh_rounded),
           ),
+          IconButton(
+            tooltip: 'الإشعارات',
+            onPressed: _showNotifications,
+            icon: Badge(
+              isLabelVisible: _unreadNotifications > 0,
+              label: Text(_unreadNotifications > 99 ? '99+' : '$_unreadNotifications'),
+              child: const Icon(Icons.notifications_none_rounded),
+            ),
+          ),
           const SizedBox(width: 6),
         ],
       ),
@@ -355,7 +364,49 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(icon: Icon(Icons.card_giftcard_rounded), label: 'المكافآت'),
           NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'حسابي'),
         ],
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _radioMiniControl() {
+    final radio = RadioPlaybackService.instance;
+    return StreamBuilder<PlayerState>(
+      stream: radio.player.playerStateStream,
+      initialData: radio.player.playerState,
+      builder: (context, snapshot) {
+        final playing = snapshot.data?.playing ?? false;
+        return Container(
+          margin: const EdgeInsets.fromLTRB(12, 6, 12, 5),
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 8, 6),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: HalawinPalette.teal.withValues(alpha: .35)),
+            boxShadow: [BoxShadow(color: HalawinPalette.plum.withValues(alpha: .07), blurRadius: 12, offset: const Offset(0, 3))],
+          ),
+          child: Row(children: [
+            const Icon(Icons.radio_rounded, color: HalawinPalette.teal, size: 22),
+            const SizedBox(width: 9),
+            Expanded(child: InkWell(
+              onTap: _openAudioHub,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(radio.activeTitle ?? 'إذاعة هلا وين', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                Text(radio.activeTitle == null ? 'اختر قناة وابدأ الاستماع' : (playing ? 'تعمل الآن • تستمر أثناء التنقل' : 'متوقفة مؤقتاً'),
+                  style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              ]),
+            )),
+            IconButton(
+              tooltip: playing ? 'إيقاف مؤقت' : 'تشغيل',
+              onPressed: radio.activeUrl == null ? _openAudioHub : radio.toggle,
+              icon: Icon(playing ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded, color: HalawinPalette.plum, size: 28),
+            ),
+            IconButton(tooltip: 'اختيار محطة', onPressed: _openAudioHub, icon: const Icon(Icons.tune_rounded, size: 20)),
+          ]),
+        );
+      },
     );
   }
 

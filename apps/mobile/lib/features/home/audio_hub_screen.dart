@@ -24,6 +24,8 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
   @override
   void initState() {
     super.initState();
+    _activeTitle = _radio.activeTitle;
+    _activeUrl = _radio.activeUrl;
     _load();
   }
 
@@ -47,8 +49,7 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
     }
     try {
       setState(() { _error = null; _activeTitle = title; _activeUrl = rawUrl; });
-      await _player.setUrl(rawUrl);
-      await _player.play();
+      await _radio.playStream(title: title, url: rawUrl);
     } catch (e) {
       if (mounted) setState(() => _error = 'تعذر تشغيل البث: ${e.toString().replaceFirst('Exception: ', '')}');
     }
@@ -78,11 +79,8 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
   }
 
   Future<void> _toggle() async {
-    if (_player.playing) {
-      await _player.pause();
-    } else if (_activeUrl != null) {
-      await _player.play();
-    }
+    await _radio.toggle();
+    if (mounted) setState(() {});
   }
 
   Future<void> _openLiveRoom() async {

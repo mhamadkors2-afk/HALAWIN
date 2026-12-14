@@ -77,6 +77,8 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       }
       if (!mounted) return;
       setState(() => _broadcasting = true);
+      await _refreshLiveActivity();
+      _activityTimer = Timer.periodic(const Duration(seconds: 2), (_) => _refreshLiveActivity());
       _pollTimer = Timer.periodic(const Duration(milliseconds: 900), (_) => _pollSignals());
       await _pollSignals();
     } catch (e) {
@@ -210,6 +212,8 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   Future<void> _stopBroadcast({bool notify = true}) async {
     _pollTimer?.cancel();
     _pollTimer = null;
+    _activityTimer?.cancel();
+    _activityTimer = null;
     if (notify && _broadcasting) {
       await widget.auth.sendLiveRoomSignal(eventType: 'leave', payload: {'reason': 'broadcast_stopped'}).catchError((_) {});
     }
