@@ -1,5 +1,9 @@
 name: HALAWIN CI # User and Admin Android release pipeline
 
+concurrency:
+  group: halawin-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
