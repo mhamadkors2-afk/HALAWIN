@@ -1856,9 +1856,18 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if (!room.rows[0]) return c.json({ comments: [], gifts: [] });
     const [comments, gifts] = await Promise.all([
       pool.query(
-        `SELECT c.id,c.body,c.moderation_status,c.created_at,p.display_name
+        `SELECT c.id,c.body,c.moderation_status,c.created_at,p.display_name,p.public_id,
+                sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
+                sub.badge_key_snapshot AS membership_badge_key,sub.badge_color_snapshot AS membership_badge_color,
+                sub.comment_style_snapshot AS membership_comment_style
          FROM public.live_room_comments c
          LEFT JOIN public.user_profiles p ON p.user_id=c.user_id
+         LEFT JOIN LATERAL (
+           SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,s.comment_style_snapshot
+           FROM public.user_subscriptions s
+           WHERE s.user_id=c.user_id AND s.status='active' AND s.ends_at>now()
+           ORDER BY s.ends_at DESC LIMIT 1
+         ) sub ON true
          WHERE c.room_id=$1::uuid
          ORDER BY c.created_at DESC LIMIT 60`,
         [room.rows[0].id],
@@ -2194,9 +2203,18 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if(!room.rows[0])return c.json({error:'room_not_found'},404);
     const [comments,gifts,catalog]=await Promise.all([
       pool.query(
-        `SELECT c.id,c.body,c.created_at,p.display_name
+        `SELECT c.id,c.body,c.created_at,p.display_name,p.public_id,
+                sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
+                sub.badge_key_snapshot AS membership_badge_key,sub.badge_color_snapshot AS membership_badge_color,
+                sub.comment_style_snapshot AS membership_comment_style
          FROM public.live_room_comments c
          LEFT JOIN public.user_profiles p ON p.user_id=c.user_id
+         LEFT JOIN LATERAL (
+           SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,s.comment_style_snapshot
+           FROM public.user_subscriptions s
+           WHERE s.user_id=c.user_id AND s.status='active' AND s.ends_at>now()
+           ORDER BY s.ends_at DESC LIMIT 1
+         ) sub ON true
          WHERE c.room_id=$1::uuid AND c.moderation_status='visible'
          ORDER BY c.created_at DESC LIMIT 50`,[room.rows[0].id],
       ),
@@ -2226,7 +2244,20 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
        VALUES($1::uuid,$2::uuid,$3) RETURNING id,body,created_at`,
       [room.rows[0].id,userId,message],
     );
-    return c.json({comment:result.rows[0]},201);
+    const identity=await pool.query(
+      `SELECT p.display_name,p.public_id,
+              sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
+              sub.badge_key_snapshot AS membership_badge_key,sub.badge_color_snapshot AS membership_badge_color,
+              sub.comment_style_snapshot AS membership_comment_style
+       FROM public.user_profiles p
+       LEFT JOIN LATERAL (
+         SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,s.comment_style_snapshot
+         FROM public.user_subscriptions s
+         WHERE s.user_id=p.user_id AND s.status='active' AND s.ends_at>now()
+         ORDER BY s.ends_at DESC LIMIT 1
+       ) sub ON true WHERE p.user_id=$1::uuid`,[userId],
+    );
+    return c.json({comment:{...result.rows[0],...identity.rows[0]}},201);
   });
 
   routes.post('/api/v1/live-room/reactions', async (c) => {
