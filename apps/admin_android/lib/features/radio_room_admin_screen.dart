@@ -28,6 +28,7 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
   bool _allowReactions = false;
   bool _allowGifts = false;
   bool _channelActive = false;
+  bool _radioEnabled = true;
   String _roomStatus = 'closed';
   String? _editingId;
   bool _loading = true;
@@ -113,6 +114,7 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
         widget.auth.getRadioPrograms(),
         widget.auth.getRadioTracks(),
       ]);
+      final radioEnabled = await widget.auth.getRadioEnabled();
       final room = (results[0] as Map<String, dynamic>)['room'];
       if (room is Map) {
         _roomTitle.text = room['title']?.toString() ?? '';
@@ -125,6 +127,7 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
         _allowGifts = room['allow_gifts'] == true;
       }
       if (mounted) setState(() {
+        _radioEnabled = radioEnabled;
         _channels = results[1] as List<Map<String, dynamic>>;
         _programs = results[2] as List<Map<String, dynamic>>;
         _radioTracks = results[3] as List<Map<String, dynamic>>;
@@ -134,6 +137,24 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _setRadioEnabled(bool value) async {
+    final previous = _radioEnabled;
+    setState(() { _radioEnabled = value; _busy = true; _error = null; });
+    try {
+      await widget.auth.setRadioEnabled(value);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(value ? 'تم تشغيل الراديو لجميع المستخدمين.' : 'تم إيقاف الراديو لجميع المستخدمين.'),
+      ));
+    } catch (e) {
+      if (mounted) setState(() {
+        _radioEnabled = previous;
+        _error = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -519,6 +540,17 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
                 ),
                 const SizedBox(height: 22),
                 _sectionTitle('قنوات الراديو', 'أضف قنوات بث خارجية أو حدّث روابطها'),
+                const SizedBox(height: 10),
+                Card(child: SwitchListTile(
+                  value: _radioEnabled,
+                  onChanged: _busy ? null : _setRadioEnabled,
+                  secondary: Icon(_radioEnabled ? Icons.radio_rounded : Icons.radio_button_off_rounded,
+                    color: _radioEnabled ? const Color(0xFF21D4C2) : Theme.of(context).colorScheme.error),
+                  title: const Text('تشغيل الراديو لجميع المستخدمين', style: TextStyle(fontWeight: FontWeight.w900)),
+                  subtitle: Text(_radioEnabled
+                    ? 'القنوات والمقاطع المنشورة ظاهرة وقابلة للتشغيل.'
+                    : 'تم إخفاء القنوات وإيقاف التشغيل عند تحديث التطبيق.'),
+                )),
                 const SizedBox(height: 10),
                 Card(child: Padding(
                   padding: const EdgeInsets.all(16),
