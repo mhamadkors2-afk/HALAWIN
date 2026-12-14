@@ -111,7 +111,6 @@ class AdminAuthService {
     }
     final response = await _auth.post(
       '/signup',
-      queryParameters: {'redirect_to': 'https://etiyqwwqyvhchyvdneme.supabase.co'},
       data: {'email': email.trim(), 'password': password, 'data': {'name': 'HALAWIN Owner'}},
       options: Options(validateStatus: (status) => status != null && status < 500),
     );
