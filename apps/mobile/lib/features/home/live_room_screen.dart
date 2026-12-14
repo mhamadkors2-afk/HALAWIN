@@ -593,7 +593,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   const SizedBox(width: 8),
                   _roomShortcut(Icons.card_giftcard_rounded, 'الهدايا', () => _scrollTo(_giftsKey)),
                   const SizedBox(width: 8),
-                  _roomShortcut(Icons.add_reaction_outlined, 'ملصق تفاعلي', _openStickerPicker),
+                  _roomShortcut(Icons.auto_awesome_rounded, 'ملصق تفاعلي', _openStickerPicker),
                 ]),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
@@ -688,20 +688,48 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       'ornate' => const Color(0xFFD8A64E),
                       _ => badgeColor,
                     };
+                    final frameGradient = switch (frameKey) {
+                      'ornate' => const LinearGradient(
+                        begin: Alignment.topLeft, end: Alignment.bottomRight,
+                        colors: [Color(0xFFFFF1C9), Color(0xFFD8A64E), Color(0xFFFFE6A0), Color(0xFF9B6B22)],
+                      ),
+                      'royal' => const LinearGradient(
+                        begin: Alignment.topLeft, end: Alignment.bottomRight,
+                        colors: [Color(0xFFFFF0B7), Color(0xFFB87920), Color(0xFFFFD978), Color(0xFF70451A)],
+                      ),
+                      'crystal' => const LinearGradient(
+                        begin: Alignment.topLeft, end: Alignment.bottomRight,
+                        colors: [Color(0xFFE9FCFF), Color(0xFF79D7E8), Color(0xFFC9F4FF), Color(0xFF5C9EBC)],
+                      ),
+                      'neon' => const LinearGradient(
+                        begin: Alignment.topLeft, end: Alignment.bottomRight,
+                        colors: [Color(0xFF39205F), Color(0xFF9A75FF), Color(0xFF4A2B83), Color(0xFF21152F)],
+                      ),
+                      _ => LinearGradient(
+                        begin: Alignment.topLeft, end: Alignment.bottomRight,
+                        colors: [frameColor.withValues(alpha: .28), badgeColor.withValues(alpha: .12), theme.colorScheme.surface],
+                      ),
+                    };
                     final isPremium = memberTitle != null && memberTitle.isNotEmpty;
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       decoration: BoxDecoration(
                         gradient: isPremium && (styleKey != 'standard' || frameKey != 'standard')
-                            ? LinearGradient(colors: [frameColor.withValues(alpha: .18), badgeColor.withValues(alpha: .07), theme.colorScheme.surface])
+                            ? frameGradient
                             : null,
                         color: isPremium && (styleKey != 'standard' || frameKey != 'standard') ? null : theme.colorScheme.surface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: isPremium ? frameColor.withValues(alpha: .82) : theme.colorScheme.outlineVariant.withValues(alpha: .45),
-                          width: isPremium ? 1.6 : 1),
+                        borderRadius: BorderRadius.circular(17),
+                        border: Border.all(
+                          color: isPremium ? frameColor.withValues(alpha: .92) : theme.colorScheme.outlineVariant.withValues(alpha: .45),
+                          width: isPremium ? 1.8 : 1,
+                        ),
                         boxShadow: isPremium && (styleKey == 'premium_glow' || frameKey != 'standard')
-                            ? [BoxShadow(color: frameColor.withValues(alpha: .22), blurRadius: 18, spreadRadius: 1)]
+                            ? [
+                                BoxShadow(color: frameColor.withValues(alpha: .25), blurRadius: 22, spreadRadius: 1, offset: const Offset(0, 5)),
+                                BoxShadow(color: Colors.white.withValues(alpha: .20), blurRadius: 3, offset: const Offset(-1, -1)),
+                                BoxShadow(color: Colors.black.withValues(alpha: .08), blurRadius: 5, offset: const Offset(0, 2)),
+                              ]
                             : null,
                       ),
                       child: Row(
@@ -718,7 +746,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                 _ => const [Color(0xFFC9A7FF), Color(0xFF7548E8), Color(0xFF4A2B9A)],
                               }),
                               border: profileFrameKey == 'none' ? Border.all(color: violet.withValues(alpha: .18)) : null,
-                              boxShadow: profileFrameKey == 'none' ? null : [BoxShadow(color: violet.withValues(alpha: .18), blurRadius: 8)],
+                              border: profileFrameKey == 'none' ? Border.all(color: violet.withValues(alpha: .18)) : Border.all(color: Colors.white.withValues(alpha: .72), width: 1.1),
+                              boxShadow: profileFrameKey == 'none' ? null : [
+                                BoxShadow(color: violet.withValues(alpha: .22), blurRadius: 11, spreadRadius: 1, offset: const Offset(0, 3)),
+                                BoxShadow(color: Colors.white.withValues(alpha: .38), blurRadius: 2, offset: const Offset(-1, -1)),
+                              ],
                             ),
                             child: const CircleAvatar(
                               backgroundColor: Color(0xFFEEE8FF),
@@ -811,7 +843,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     IconButton(
                       tooltip: 'إرفاق ملصق تفاعلي',
                       onPressed: live ? _openStickerPicker : null,
-                      icon: const Icon(Icons.add_reaction_outlined, color: violet, size: 25),
+                      icon: const Icon(Icons.auto_awesome_rounded, color: violet, size: 25),
                     ),
                   const SizedBox(width: 4),
                   Material(
