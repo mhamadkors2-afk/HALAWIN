@@ -4,7 +4,7 @@
 - Mobile client: Flutter, Android first.
 - Administration client: React + TypeScript.
 - Backend: independently deployed API/service layer.
-- Database: Neon PostgreSQL.
+- Database: Supabase PostgreSQL.
 
 ## Trust boundaries
 1. Flutter and the admin web client are untrusted clients.
@@ -13,7 +13,7 @@
 4. The backend uses least-privilege database access and validates user/admin identity on every protected operation.
 
 ## Logical request flow
-Client (Flutter or Admin Web) -> HTTPS Backend/API -> Neon PostgreSQL
+Client (Flutter or Admin Web) -> Supabase Edge API -> Supabase PostgreSQL
 
 Realtime audio/chat services, if approved later, are separate integrations. The backend must issue short-lived room credentials and enforce publish/subscribe permissions.
 
@@ -26,7 +26,7 @@ Realtime audio/chat services, if approved later, are separate integrations. The 
 - Use integer minor units for balances and token quantities.
 
 ## Authentication
-Neon Managed Auth / Better Auth is the preferred candidate, subject to a capability and free-tier check before provisioning. The API remains responsible for authorization and resource ownership checks.
+Supabase Auth is used for administrator identity; customer phone/password sessions are issued by the trusted API and stored in private database tables. The API remains responsible for authorization and resource ownership checks.
 
 ## Initial audio-room policy
 - Exactly one room record for the initial release.
