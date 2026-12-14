@@ -12,6 +12,7 @@ const sections = [
   { label: 'المستخدمون', icon: Users },
   { label: 'طلبات الشحن والتوكنز', icon: CreditCard },
   { label: 'الإحالات والمكافآت', icon: UserPlus },
+  { label: 'الاشتراكات', icon: CreditCard },
   { label: 'عجلة الجوائز والمخزون', icon: Gift },
   { label: 'المحفظة والاقتصاد', icon: Wallet },
   { label: 'المكافآت والهدايا', icon: Gift },
@@ -574,6 +575,106 @@ function ReferralAdminPanel(){
   </div>;
 }
 
+function SubscriptionsAdminPanel(){
+  const [plans,setPlans]=useState<Array<Record<string,unknown>>>([]);
+  const [editing,setEditing]=useState('');
+  const [code,setCode]=useState('');
+  const [title,setTitle]=useState('');
+  const [description,setDescription]=useState('');
+  const [duration,setDuration]=useState('30');
+  const [price,setPrice]=useState('0');
+  const [spins,setSpins]=useState('0');
+  const [benefits,setBenefits]=useState('');
+  const [active,setActive]=useState(false);
+  const [message,setMessage]=useState('');
+  const [error,setError]=useState(false);
+  const [busy,setBusy]=useState(false);
+
+  const refresh=useCallback(async()=>{
+    setBusy(true);
+    try{
+      const headers=await authHeaders();
+      const response=await fetch(`${API_BASE}/api/v1/admin/subscriptions/plans`,{headers});
+      if(!response.ok)throw new Error(response.status===403?'لا تملك صلاحية إدارة الاشتراكات.':'تعذر تحميل الباقات.');
+      const data=await response.json() as {plans:Array<Record<string,unknown>>};
+      setPlans(data.plans??[]);
+    }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر تحميل الباقات.');}
+    finally{setBusy(false);}
+  },[]);
+  useEffect(()=>{void refresh();},[refresh]);
+
+  function edit(plan:Record<string,unknown>){
+    setEditing(String(plan.id));setCode(String(plan.code));setTitle(String(plan.title));
+    setDescription(String(plan.description??''));setDuration(String(plan.duration_days));
+    setPrice(String(plan.token_price));setSpins(String(plan.free_spins??0));
+    setBenefits(Array.isArray(plan.benefits)?plan.benefits.map(String).join('\n'):'');
+    setActive(Boolean(plan.is_active));
+  }
+
+  function reset(){
+    setEditing('');setCode('');setTitle('');setDescription('');
+    setDuration('30');setPrice('0');setSpins('0');setBenefits('');setActive(false);
+  }
+
+  async function save(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();setBusy(true);setMessage('');
+    try{
+      const headers=await authHeaders();
+      const payload={
+        code,title,description:description.trim()||null,durationDays:Number(duration),
+        tokenPrice:Number(price),freeSpins:Number(spins),
+        benefits:benefits.split('\n').map(x=>x.trim()).filter(Boolean),isActive:active,
+      };
+      const response=await fetch(editing?`${API_BASE}/api/v1/admin/subscriptions/plans/${editing}`:`${API_BASE}/api/v1/admin/subscriptions/plans`,{
+        method:editing?'PUT':'POST',headers,body:JSON.stringify(payload),
+      });
+      const data=await response.json() as {error?:string};
+      if(!response.ok)throw new Error(data.error??'تعذر حفظ الباقة.');
+      setError(false);setMessage(editing?'تم تحديث الباقة.':'تم إنشاء الباقة.');
+      reset();await refresh();
+    }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر حفظ الباقة.');}
+    finally{setBusy(false);}
+  }
+
+  return <div className="topups-page">
+    <div className="page-heading"><div><p className="eyebrow">MEMBERSHIP PLANS</p><h2>إدارة الاشتراكات</h2><p>الباقات مدفوعة بالتوكنز الداخلية فقط، ولا يوجد تجديد تلقائي.</p></div>
+      <button className="secondary-button" onClick={()=>void refresh()} disabled={busy}><RefreshCw size={16}/> تحديث</button></div>
+    {message&&<div className={error?'inline-error':'inline-success'}>{message}</div>}
+    <div className="panel-grid">
+      <section className="panel-card">
+        <div className="panel-title"><div><h3>{editing?'تعديل باقة':'إنشاء باقة جديدة'}</h3><p>حدد السعر والمدة والمزايا واللفات الإضافية.</p></div><CreditCard size={22}/></div>
+        <form className="admin-form" onSubmit={save}>
+          <label>رمز الباقة (إنشاء فقط)</label><input required disabled={Boolean(editing)} value={code} onChange={e=>setCode(e.target.value.toLowerCase())} placeholder="plus_monthly"/>
+          <label>اسم الباقة</label><input required value={title} onChange={e=>setTitle(e.target.value)}/>
+          <label>الوصف</label><textarea rows={2} value={description} onChange={e=>setDescription(e.target.value)}/>
+          <div className="form-grid">
+            <div><label>المدة بالأيام</label><input type="number" min="1" max="3650" required value={duration} onChange={e=>setDuration(e.target.value)}/></div>
+            <div><label>السعر بالتوكنز</label><input type="number" min="0" required value={price} onChange={e=>setPrice(e.target.value)}/></div>
+            <div><label>لفات مجانية</label><input type="number" min="0" max="100" required value={spins} onChange={e=>setSpins(e.target.value)}/></div>
+          </div>
+          <label>المزايا (ميزة في كل سطر)</label><textarea rows={4} value={benefits} onChange={e=>setBenefits(e.target.value)} placeholder="مزايا الباقة..."/>
+          <label className="toggle-line"><input type="checkbox" checked={active} onChange={e=>setActive(e.target.checked)}/> نشر الباقة للمستخدمين</label>
+          <div className="button-row"><button className="primary-button" disabled={busy}>حفظ الباقة</button>{editing&&<button type="button" className="secondary-button" onClick={reset}>إلغاء التعديل</button>}</div>
+        </form>
+      </section>
+      <section className="panel-card">
+        <div className="panel-title"><div><h3>الباقات المسجلة</h3><p>يمكن تعديل السعر والمزايا وإيقاف الباقة دون حذف سجل اشتراكاتها.</p></div><span className="count-badge">{plans.length} باقة</span></div>
+        {plans.length===0?<p className="empty-state">لم تُنشأ باقات بعد.</p>:<div className="orders-list">{plans.map(plan=><article className="order-card" key={String(plan.id)}>
+          <div className="order-main"><div><strong>{String(plan.title)}</strong><small>{String(plan.code)}</small></div>
+            <span className={plan.is_active?'state-approved':'state-rejected'}>{plan.is_active?'منشورة':'متوقفة'}</span></div>
+          <div className="order-data">
+            <div><small>السعر</small><strong>{String(plan.token_price)} توكنز</strong></div>
+            <div><small>المدة</small><strong>{String(plan.duration_days)} يوم</strong></div>
+            <div><small>لفات إضافية</small><strong>{String(plan.free_spins??0)}</strong></div>
+            <div><small>المزايا</small><strong>{Array.isArray(plan.benefits)?String(plan.benefits.length):'0'}</strong></div>
+          </div>
+          <button className="secondary-button" onClick={()=>edit(plan)}>تعديل الباقة</button>
+        </article>)}</div>}
+      </section>
+    </div>
+  </div>;
+}
+
 export default function App() {
   const [access, setAccess] = useState<AccessState>('loading');
   const [email, setEmail] = useState('');
@@ -664,7 +765,7 @@ export default function App() {
             <button className="logout-button" onClick={handleSignOut} title="تسجيل الخروج"><LogOut size={16}/></button>
           </div>
         </header>
-        {activeSection==='طلبات الشحن والتوكنز' ? <TopupsPanel/> : activeSection==='الإحالات والمكافآت' ? <ReferralAdminPanel/> : activeSection==='عجلة الجوائز والمخزون' ? <WheelAdminPanel/> :
+        {activeSection==='طلبات الشحن والتوكنز' ? <TopupsPanel/> : activeSection==='الإحالات والمكافآت' ? <ReferralAdminPanel/> : activeSection==='الاشتراكات' ? <SubscriptionsAdminPanel/> : activeSection==='عجلة الجوائز والمخزون' ? <WheelAdminPanel/> :
           activeSection==='الرئيسية' ? <>
             <section className="welcome"><div><p className="eyebrow">مرحباً بك في HALAWIN</p><h2>إدارة المنصة من مكان واحد</h2><p>تم التحقق من جلسة الدخول والصلاحية الإدارية عبر الخادم.</p></div>
               <div className="welcome-mark"><img src="/halawin-emblem.svg" alt=""/></div></section>
