@@ -158,6 +158,65 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen>{
                 child:Chip(avatar:Icon(Icons.local_offer_rounded,color:badgeColor,size:16),label:Text('خصم مزايا ${discount}%'),backgroundColor:badgeColor.withValues(alpha:.12)),
               )),
               if((plan['description']?.toString()??'').isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text(plan['description'].toString())),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                child: Row(children: [
+                  Container(
+                    width: 54, height: 54, padding: 3,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(colors: switch (plan['profile_frame_key']?.toString()) {
+                        'royal' => const [Color(0xFFFFF0B7), Color(0xFF9B6B22), Color(0xFFFFE7A8)],
+                        'aurora' => const [Color(0xFF21D4C2), Color(0xFF7548E8), Color(0xFFB7A1FF)],
+                        'gold' => const [Color(0xFFFFE6A0), Color(0xFFB57A20), Color(0xFFFFD36B)],
+                        'amethyst' => const [Color(0xFFE0C8FF), Color(0xFF7548E8), Color(0xFF38206F)],
+                        _ => [badgeColor.withValues(alpha: .35), badgeColor, badgeColor.withValues(alpha: .65)],
+                      }),
+                      border: Border.all(color: Colors.white.withValues(alpha: .85), width: 1.4),
+                      boxShadow: [
+                        BoxShadow(color: badgeColor.withValues(alpha: .30), blurRadius: 13, spreadRadius: 1, offset: const Offset(0, 4)),
+                        const BoxShadow(color: Colors.white24, blurRadius: 2, offset: Offset(-1, -1)),
+                      ],
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: Theme.of(context).colorScheme.surface),
+                      child: const CircleAvatar(
+                        backgroundColor: Color(0xFFEEE8FF),
+                        child: Icon(Icons.person_rounded, color: Color(0xFF7548E8), size: 23),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                      decoration: BoxDecoration(
+                        gradient: switch (plan['comment_frame_key']?.toString()) {
+                          'royal' => const LinearGradient(colors: [Color(0xFFFFF0B7), Color(0xFFB87920), Color(0xFFFFD978)]),
+                          'crystal' => const LinearGradient(colors: [Color(0xFFE9FCFF), Color(0xFF79D7E8), Color(0xFFC9F4FF)]),
+                          'neon' => const LinearGradient(colors: [Color(0xFF39205F), Color(0xFF9A75FF), Color(0xFF21152F)]),
+                          'ornate' => const LinearGradient(colors: [Color(0xFFFFF1C9), Color(0xFFD8A64E), Color(0xFF9B6B22)]),
+                          _ => LinearGradient(colors: [badgeColor.withValues(alpha: .16), Theme.of(context).colorScheme.surface]),
+                        },
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: badgeColor.withValues(alpha: .72), width: 1.4),
+                        boxShadow: [
+                          BoxShadow(color: badgeColor.withValues(alpha: .22), blurRadius: 13, offset: const Offset(0, 4)),
+                          const BoxShadow(color: Colors.white24, blurRadius: 2, offset: Offset(-1, -1)),
+                        ],
+                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('إطار التعليق', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: badgeColor)),
+                        const SizedBox(height: 3),
+                        Text('أناقة مميزة داخل الغرفة الصوتية', maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800,
+                            color: plan['comment_frame_key']?.toString() == 'neon' ? Colors.white : Theme.of(context).colorScheme.onSurface)),
+                      ]),
+                    ),
+                  ),
+                ]),
+              ),
               const SizedBox(height:8),
               Text('المدة: ${plan['duration_days']} يوماً • لفات إضافية: ${plan['free_spins']??0}'),
               ...benefitList.map((benefit)=>Padding(padding:const EdgeInsets.only(top:5),child:Row(children:[
