@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -257,6 +258,65 @@ class AdminAuthService {
     } else {
       await _api.put('/api/v1/admin/radio/channels/$id', data: data, options: _authOptions);
     }
+  }
+
+  Future<List<Map<String, dynamic>>> getRadioTracks({String? channelId}) async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/radio/tracks',
+      queryParameters: {if (channelId != null) 'channelId': channelId}, options: _authOptions);
+    final rows = (response.data as Map)['tracks'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> uploadRadioTrack({
+    required String channelId,
+    required String title,
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    required int sortOrder,
+  }) async {
+    await initialize();
+    if (_jwt == null || _jwt!.isEmpty) throw Exception('جلسة الإدارة غير متاحة.');
+    if (bytes.isEmpty || bytes.lengthInBytes > 52428800) throw Exception('حجم الملف يجب ألا يتجاوز 50 ميغابايت.');
+    final safeName = fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final objectKey = '$channelId/${DateTime.now().millisecondsSinceEpoch}_$safeName';
+    final storage = Dio(BaseOptions(
+      baseUrl: 'https://etiyqwwqyvhchyvdneme.supabase.co/storage/v1/',
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 30),
+    ));
+    await storage.post('object/radio-audio/$objectKey', data: bytes,
+      options: Options(headers: {
+        'apikey': _publishableKey,
+        'Authorization': 'Bearer $_jwt',
+        'Content-Type': mimeType,
+        'x-upsert': 'false',
+      }));
+    final response = await _api.post('/api/v1/admin/radio/tracks', data: {
+      'channelId': channelId,
+      'title': title.trim(),
+      'objectKey': objectKey,
+      'mimeType': mimeType,
+      'fileSizeBytes': bytes.lengthInBytes,
+      'sortOrder': sortOrder,
+    }, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<void> setRadioTrackActive({
+    required String id,
+    required String title,
+    required bool isActive,
+    required int sortOrder,
+  }) async {
+    await initialize();
+    await _api.put('/api/v1/admin/radio/tracks/$id', data: {
+      'title': title,
+      'isActive': isActive,
+      'sortOrder': sortOrder,
+    }, options: _authOptions);
   }
 
   Future<List<Map<String, dynamic>>> getRadioPrograms() async {
