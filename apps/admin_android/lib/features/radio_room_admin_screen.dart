@@ -21,6 +21,9 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
   final _programHost = TextEditingController();
   final _programDescription = TextEditingController();
   bool _adminOnly = true;
+  bool _allowComments = false;
+  bool _allowReactions = false;
+  bool _allowGifts = false;
   bool _channelActive = false;
   String _roomStatus = 'closed';
   String? _editingId;
@@ -70,6 +73,9 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
         _roomUrl.text = room['stream_url']?.toString() ?? '';
         _roomStatus = room['status']?.toString() ?? 'closed';
         _adminOnly = room['admin_only_publish'] == true;
+        _allowComments = room['allow_comments'] == true;
+        _allowReactions = room['allow_reactions'] == true;
+        _allowGifts = room['allow_gifts'] == true;
       }
       if (mounted) setState(() {
         _channels = results[1] as List<Map<String, dynamic>>;
@@ -92,6 +98,9 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
         description: _roomDescription.text.trim(),
         status: _roomStatus,
         adminOnlyPublish: _adminOnly,
+        allowComments: _allowComments,
+        allowReactions: _allowReactions,
+        allowGifts: _allowGifts,
         streamUrl: _roomUrl.text,
       );
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ إعدادات الغرفة.')));
@@ -248,6 +257,24 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
                       value: _adminOnly,
                       onChanged: _busy ? null : (value) => setState(() => _adminOnly = value),
                       title: const Text('النشر الصوتي للإدارة فقط'),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _allowComments,
+                      onChanged: _busy ? null : (value) => setState(() => _allowComments = value),
+                      title: const Text('السماح بالتعليقات النصية'),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _allowReactions,
+                      onChanged: _busy ? null : (value) => setState(() => _allowReactions = value),
+                      title: const Text('السماح بالتفاعلات'),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _allowGifts,
+                      onChanged: _busy ? null : (value) => setState(() => _allowGifts = value),
+                      title: const Text('السماح بإرسال الهدايا بالتوكنز'),
                     ),
                     FilledButton.icon(
                       onPressed: _busy ? null : _saveRoom,
