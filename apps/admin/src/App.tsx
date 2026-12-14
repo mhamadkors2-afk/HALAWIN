@@ -73,8 +73,11 @@ function TopupsPanel() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function review(order: TopupOrder, decision: 'approve'|'reject') {
+    const creditLabel = order.credit_unit_code === 'WALLET'
+      ? `رصيد محفظة ${Number(order.wallet_amount_syp).toLocaleString('ar-SY')} ل.س`
+      : `${Number(order.tokens_to_credit).toLocaleString('en-US')} توكنز`;
     const prompt = decision === 'approve'
-      ? `تأكيد استلام ${Number(order.payable_amount_syp).toLocaleString('ar-SY')} ل.س وإضافة ${Number(order.tokens_to_credit).toLocaleString('en-US')} توكنز؟`
+      ? `تأكيد استلام ${Number(order.payable_amount_syp).toLocaleString('ar-SY')} ل.س وإضافة ${creditLabel}؟`
       : 'تأكيد رفض طلب الشحن؟';
     if (!window.confirm(prompt)) return;
     setBusy(true); setMessage('');
@@ -174,7 +177,7 @@ function TopupsPanel() {
               {order.user_note && <p className="order-note">ملاحظة المستخدم: {order.user_note}</p>}
               {order.admin_note && <p className="order-note">ملاحظة الإدارة: {order.admin_note}</p>}
               {order.status==='pending' && <div className="button-row">
-                <button className="approve-button" disabled={busy} onClick={()=>void review(order,'approve')}><Check size={15}/> قبول وإضافة التوكنز</button>
+                <button className="approve-button" disabled={busy} onClick={()=>void review(order,'approve')}><Check size={15}/> قبول وإضافة الرصيد</button>
                 <button className="reject-button" disabled={busy} onClick={()=>void review(order,'reject')}><X size={15}/> رفض</button>
               </div>}
             </article>
