@@ -1973,6 +1973,70 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
   });
 
 
+
+  routes.get('/api/v1/live-room', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const room=await pool.query(
+      `SELECT id,code,title,description,status,admin_only_publish,allow_comments,allow_reactions,allow_gifts,stream_url,started_at
+       FROM public.live_rooms WHERE code='main' LIMIT 1`,
+    );
+    if(!room.rows[0])return c.json({error:'room_not_found'},404);
+    const [comments,gifts,catalog]=await Promise.all([
+      pool.query(
+        `SELECT c.id,c.body,c.created_at,p.display_name
+         FROM public.live_room_comments c
+         LEFT JOIN public.user_profiles p ON p.user_id=c.user_id
+         WHERE c.room_id=$1::uuid AND c.moderation_status='visible'
+         ORDER BY c.created_at DESC LIMIT 50`,[room.rows[0].id],
+      ),
+      pool.query(
+        `SELECT g.id,g.quantity,g.total_tokens::text,g.created_at,p.display_name,cat.title AS gift_title,cat.icon_key
+         FROM public.live_room_gifts g
+         JOIN public.gift_catalog cat ON cat.id=g.gift_id
+         LEFT JOIN public.user_profiles p ON p.user_id=g.sender_user_id
+         WHERE g.room_id=$1::uuid ORDER BY g.created_at DESC LIMIT 30`,[room.rows[0].id],
+      ),
+      pool.query('SELECT code,title,icon_key,token_cost::text FROM public.gift_catalog WHERE is_active=true ORDER BY sort_order,title'),
+    ]);
+    return c.json({room:room.rows[0],comments:comments.rows.reverse(),gifts:gifts.rows,catalog:catalog.rows});
+  });
+
+  routes.post('/api/v1/live-room/comments', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const body=await c.req.json().catch(()=>null) as any;
+    const message=typeof body?.body==='string'?body.body.trim():'';
+    if(!message||message.length>500)return c.json({error:'validation_error'},400);
+    const room=await pool.query("SELECT id,status,allow_comments FROM public.live_rooms WHERE code='main'");
+    if(!room.rows[0]||room.rows[0].status!=='live'||room.rows[0].allow_comments!==true)return c.json({error:'comments_unavailable'},409);
+    const result=await pool.query(
+      `INSERT INTO public.live_room_comments(room_id,user_id,body)
+       VALUES($1::uuid,$2::uuid,$3) RETURNING id,body,created_at`,
+      [room.rows[0].id,userId,message],
+    );
+    return c.json({comment:result.rows[0]},201);
+  });
+
+  routes.post('/api/v1/live-room/reactions', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const body=await c.req.json().catch(()=>null) as any;
+    const code=typeof body?.reactionCode==='string'?body.reactionCode:'';
+    if(!['like','heart','laugh','clap','wow'].includes(code))return c.json({error:'validation_error'},400);
+    const room=await pool.query("SELECT id,status,allow_reactions FROM public.live_rooms WHERE code='main'");
+    if(!room.rows[0]||room.rows[0].status!=='live'||room.rows[0].allow_reactions!==true)return c.json({error:'reactions_unavailable'},409);
+    await pool.query(
+      `INSERT INTO public.live_room_reactions(room_id,user_id,reaction_code)
+       VALUES($1::uuid,$2::uuid,$3) ON CONFLICT(room_id,user_id,reaction_code) DO NOTHING`,
+      [room.rows[0].id,userId,code],
+    );
+    return c.json({success:true,reactionCode:code});
+  });
+
   // Token marketplace: customer checkout and audited administrator fulfillment.
   routes.get('/api/v1/marketplace', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
