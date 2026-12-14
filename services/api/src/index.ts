@@ -328,7 +328,7 @@ app.get('/api/v1/admin/dashboard', async (c) => {
     }
 
     const [users, transactions, contests, quizzes, tasks, room, radio] = await Promise.all([
-      pool.query('SELECT count(*)::text AS count FROM neon_auth."user"'),
+      pool.query('SELECT count(*)::text AS count FROM public.app_users'),
       pool.query(`SELECT unit_code, count(*)::text AS count
                   FROM public.ledger_transactions
                   WHERE status IN ('posted','reversed') GROUP BY unit_code`),
