@@ -1,6 +1,7 @@
 import { Hono } from 'npm:hono@4.6.16';
 import { cors } from 'npm:hono@4.6.16/cors';
-import { Pool } from 'npm:pg@8.13.1';
+import pg from 'npm:pg@8.13.1';
+const { Pool } = pg;
 import { createRemoteJWKSet, jwtVerify } from 'npm:jose@6.0.8';
 import { createCustomerRoutes, verifyCustomer } from './customer_auth.ts';
 
