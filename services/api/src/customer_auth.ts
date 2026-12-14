@@ -1103,7 +1103,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     if(!await can(pool,actor,'wheel.manage'))return c.json({error:'forbidden'},403);
     const body=await c.req.json().catch(()=>null) as any;
     const segments=body?.segments;
-    const allowed=['TOKENS','POINTS','WALLET_CREDIT','PHYSICAL','COUPON','SUBSCRIPTION','FREE_SPIN','NO_PRIZE'];
+    const allowed=['TOKENS','POINTS','WALLET_CREDIT','CASH_REWARD','PHYSICAL','COUPON','SUBSCRIPTION','FREE_SPIN','NO_PRIZE'];
     if(!Array.isArray(segments)||segments.length<2||segments.length>32||
        segments.some((s:any)=>!s||typeof s.code!=='string'||!/^[a-z0-9_-]{2,60}$/.test(s.code)||
          typeof s.label!=='string'||!s.label.trim()||s.label.length>120||
@@ -1113,7 +1113,10 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
          typeof s.isActive!=='boolean'||
          (s.prizeType==='PHYSICAL'&&typeof s.inventoryId!=='string')||
          (s.prizeType==='NO_PRIZE'&&Number(s.prizeValue)!==0)||
-         (s.prizeType!=='NO_PRIZE'&&Number(s.prizeValue)<=0))||
+         (s.prizeType!=='NO_PRIZE'&&Number(s.prizeValue)<=0)||
+         (s.startsAt!==undefined&&s.startsAt!==null&&s.startsAt!==''&&!Number.isFinite(Date.parse(String(s.startsAt))))||
+         (s.endsAt!==undefined&&s.endsAt!==null&&s.endsAt!==''&&!Number.isFinite(Date.parse(String(s.endsAt))))||
+         (s.startsAt&&s.endsAt&&Date.parse(String(s.endsAt))<=Date.parse(String(s.startsAt))))||
        segments.reduce((sum:number,s:any)=>sum+Number(s.probabilityBps),0)!==10000){
       return c.json({error:'invalid_probability_distribution_or_segments'},400);
     }
@@ -1134,10 +1137,11 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
         }
         await client.query(
           `INSERT INTO public.wheel_segments
-           (version_id,code,label,prize_type,prize_value,probability_bps,inventory_id,image_url,is_active)
-           VALUES($1::uuid,$2,$3,$4,$5::bigint,$6,$7::uuid,$8,$9)`,
+           (version_id,code,label,prize_type,prize_value,probability_bps,inventory_id,image_url,is_active,starts_at,ends_at)
+           VALUES($1::uuid,$2,$3,$4,$5::bigint,$6,$7::uuid,$8,$9,$10::timestamptz,$11::timestamptz)`,
           [version.rows[0].id,segment.code,segment.label.trim(),segment.prizeType,String(segment.prizeValue),
-            Number(segment.probabilityBps),segment.inventoryId??null,segment.imageUrl??null,segment.isActive],
+            Number(segment.probabilityBps),segment.inventoryId??null,segment.imageUrl??null,segment.isActive,
+            segment.startsAt||null,segment.endsAt||null],
         );
       }
       await client.query(
