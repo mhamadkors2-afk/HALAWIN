@@ -24,6 +24,9 @@ Customer routes use a separate HALAWIN phone/password session token signed by a 
 | POST | `/api/v1/auth/logout` | Revoke customer session |
 | POST | `/api/v1/me/onboarding` | Save full name, birth date, and gender once |
 | GET | `/api/v1/referrals/me` | Current user's referral code, counts, and invited users |
+| GET | `/api/v1/subscriptions` | Active subscription plans and current entitlement |
+| POST | `/api/v1/subscriptions/subscribe` | Purchase a subscription with internal TOKENS |
+| GET/POST/PUT | `/api/v1/admin/subscriptions/plans` | Admin subscription plan management |
 | GET/PUT | `/api/v1/admin/referrals` | Admin referral queue and reward rules |
 | POST | `/api/v1/admin/referrals/:id/review` | Manually approve/reject referral and issue configured rewards |
 | GET/POST | `/api/v1/economy/topups` | Submit/list Sham Cash token top-up requests |
