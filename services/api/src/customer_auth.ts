@@ -302,8 +302,6 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     const price = BigInt(String(rawPrice));
     let tokens: bigint | null = null;
     let amount: bigint | null = null;
-    let creditUnit = 'TOKENS';
-    let walletAmount = 0n;
     if (body?.mode === 'tokens') {
       tokens = positiveInt(body.tokens);
       if (tokens) amount = tokens * price;
