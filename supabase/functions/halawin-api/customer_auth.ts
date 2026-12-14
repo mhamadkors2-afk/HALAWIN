@@ -1793,6 +1793,66 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     return c.json({ room: result.rows[0] ?? null });
   });
 
+  routes.get('/api/v1/admin/live-room/activity', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'rooms.manage')) return c.json({ error: 'forbidden' }, 403);
+    const room = await pool.query("SELECT id FROM public.live_rooms WHERE code='main' LIMIT 1");
+    if (!room.rows[0]) return c.json({ comments: [], gifts: [] });
+    const [comments, gifts] = await Promise.all([
+      pool.query(
+        `SELECT c.id,c.body,c.moderation_status,c.created_at,p.display_name
+         FROM public.live_room_comments c
+         LEFT JOIN public.user_profiles p ON p.user_id=c.user_id
+         WHERE c.room_id=$1::uuid
+         ORDER BY c.created_at DESC LIMIT 60`,
+        [room.rows[0].id],
+      ),
+      pool.query(
+        `SELECT g.id,g.quantity,g.total_tokens::text,g.created_at,p.display_name,
+                cat.title AS gift_title,cat.icon_key
+         FROM public.live_room_gifts g
+         JOIN public.gift_catalog cat ON cat.id=g.gift_id
+         LEFT JOIN public.user_profiles p ON p.user_id=g.sender_user_id
+         WHERE g.room_id=$1::uuid
+         ORDER BY g.created_at DESC LIMIT 40`,
+        [room.rows[0].id],
+      ),
+    ]);
+    return c.json({ comments: comments.rows, gifts: gifts.rows });
+  });
+
+  routes.post('/api/v1/admin/live-room/comments/:commentId/moderate', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'rooms.manage')) return c.json({ error: 'forbidden' }, 403);
+    const commentId = Number(c.req.param('commentId'));
+    const body = await c.req.json().catch(() => null) as any;
+    const status = String(body?.status ?? '');
+    if (!Number.isSafeInteger(commentId) || commentId <= 0 ||
+        !['visible', 'hidden', 'removed'].includes(status)) {
+      return c.json({ error: 'validation_error' }, 400);
+    }
+    const room = await pool.query("SELECT id FROM public.live_rooms WHERE code='main' LIMIT 1");
+    if (!room.rows[0]) return c.json({ error: 'room_not_found' }, 404);
+    const result = await pool.query(
+      `UPDATE public.live_room_comments
+       SET moderation_status=$1
+       WHERE id=$2 AND room_id=$3::uuid
+       RETURNING id,moderation_status`,
+      [status, commentId, room.rows[0].id],
+    );
+    if (!result.rowCount) return c.json({ error: 'comment_not_found' }, 404);
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,$2,'live_room_comment',$3,$4::jsonb)`,
+      [actor, `live_room.comment_${status}`, String(commentId), JSON.stringify({ moderationStatus: status })],
+    );
+    return c.json({ comment: result.rows[0] });
+  });
+
   routes.put('/api/v1/admin/live-room', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     const actor = await adminId(c, jwks, issuer);
