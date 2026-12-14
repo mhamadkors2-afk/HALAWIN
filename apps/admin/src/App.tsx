@@ -687,7 +687,7 @@ export default function App() {
 
   const verifyAdmin = useCallback(async () => {
     const sessionResult = await authClient.getSession();
-    const user = sessionResult.data?.user;
+    const user = sessionResult.data?.session?.user;
     if (!user) { setAccess('signed_out'); setCurrentEmail(''); return; }
     const token = await getAuthJWT();
     if (!token) { setAccess('error'); setMessage('تعذر الحصول على رمز جلسة آمن.'); return; }
