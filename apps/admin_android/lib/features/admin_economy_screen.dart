@@ -36,7 +36,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
   final _planBadgeColor = TextEditingController(text: '#7548E8');
   final _planDiscount = TextEditingController(text: '0');
   final _planBenefits = TextEditingController();
-  String _planCommentStyle = 'highlight';
+  String _planCommentStyle = 'highlight';\n  String _planProfileFrame = 'none';\n  String _planCommentFrame = 'standard';
   String? _editingPlanId;
   bool _planActive = false;
 
@@ -172,7 +172,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
       _planBadgeColor.text = '#7548E8';
       _planDiscount.text = '0';
       _planBenefits.clear();
-      _planCommentStyle = 'highlight';
+      _planCommentStyle = 'highlight';\n      _planProfileFrame = 'none';\n      _planCommentFrame = 'standard';
       await _refresh();
       if (mounted) _message('تم إنشاء باقة الاشتراك.');
     } catch (e) { if (mounted) setState(() => _error = e.toString()); }
@@ -192,7 +192,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
       _planDiscount.text = plan['discount_percent']?.toString() ?? '0';
       final benefits = plan['benefits'];
       _planBenefits.text = benefits is List ? benefits.map((e) => e.toString()).join('\n') : '';
-      _planCommentStyle = plan['comment_style']?.toString() ?? 'standard';
+      _planCommentStyle = plan['comment_style']?.toString() ?? 'standard';\n      _planProfileFrame = plan['profile_frame_key']?.toString() ?? 'none';\n      _planCommentFrame = plan['comment_frame_key']?.toString() ?? 'standard';
       _planActive = plan['is_active'] == true;
     });
   }
@@ -338,6 +338,30 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
           DropdownMenuItem(value: 'royal', child: Text('ملكي')),
         ],
         onChanged: _busy ? null : (v) => setState(() => _planCommentStyle = v ?? 'standard'),
+      ),
+      DropdownButtonFormField<String>(
+        value: _planProfileFrame,
+        decoration: const InputDecoration(labelText: 'إطار الصورة المميز'),
+        items: const [
+          DropdownMenuItem(value: 'none', child: Text('بدون إطار')),
+          DropdownMenuItem(value: 'amethyst', child: Text('أميثيست ثلاثي الأبعاد')),
+          DropdownMenuItem(value: 'royal', child: Text('ملكي ذهبي')),
+          DropdownMenuItem(value: 'aurora', child: Text('أورورا متدرج')),
+          DropdownMenuItem(value: 'gold', child: Text('ذهبي فاخر')),
+        ],
+        onChanged: _busy ? null : (v) => setState(() => _planProfileFrame = v ?? 'none'),
+      ),
+      DropdownButtonFormField<String>(
+        value: _planCommentFrame,
+        decoration: const InputDecoration(labelText: 'إطار مربع التعليق'),
+        items: const [
+          DropdownMenuItem(value: 'standard', child: Text('كلاسيكي')),
+          DropdownMenuItem(value: 'ornate', child: Text('مزخرف')),
+          DropdownMenuItem(value: 'royal', child: Text('ملكي')),
+          DropdownMenuItem(value: 'crystal', child: Text('كريستالي')),
+          DropdownMenuItem(value: 'neon', child: Text('نيون راقٍ')),
+        ],
+        onChanged: _busy ? null : (v) => setState(() => _planCommentFrame = v ?? 'standard'),
       ),
       TextField(controller: _planBenefits, minLines: 2, maxLines: 5,
         decoration: const InputDecoration(labelText: 'المزايا (ميزة في كل سطر)')),

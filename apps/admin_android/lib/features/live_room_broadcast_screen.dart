@@ -20,7 +20,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   };
 
   MediaStream? _microphone;
-  Timer? _pollTimer;
+  Timer? _pollTimer;\n  Timer? _activityTimer;\n  List<Map<String, dynamic>> _liveComments = [];\n  List<Map<String, dynamic>> _liveGifts = [];\n  List<Map<String, dynamic>> _liveReactions = [];
   final Map<String, RTCPeerConnection> _peers = {};
   int _cursor = 0;
   bool _broadcasting = false;
@@ -33,7 +33,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     return int.tryParse(value?.toString() ?? '') ?? fallback;
   }
 
-  int? _nullableIntValue(dynamic value) {
+  List<Map<String, dynamic>> _rows(dynamic value) => value is List\n      ? value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()\n      : <Map<String, dynamic>>[];\n\n  int? _nullableIntValue(dynamic value) {
     if (value == null) return null;
     if (value is num) return value.toInt();
     return int.tryParse(value.toString());
@@ -79,7 +79,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     }
   }
 
-  Future<void> _pollSignals() async {
+  Future<void> _refreshLiveActivity() async {\n    if (!_broadcasting) return;\n    try {\n      final data = await widget.auth.getLiveRoomActivity();\n      if (!mounted) return;\n      if (data['roomLive'] == false) {\n        _activityTimer?.cancel();\n        _activityTimer = null;\n        setState(() { _liveComments = []; _liveGifts = []; _liveReactions = []; });\n        await _stopBroadcast(notify: false);\n        return;\n      }\n      setState(() {\n        _liveComments = _rows(data['comments']);\n        _liveGifts = _rows(data['gifts']);\n        _liveReactions = _rows(data['reactions']);\n      });\n    } catch (_) {\n      // Activity polling is best-effort and must not interrupt the microphone stream.\n    }\n  }\n\n  Future<void> _pollSignals() async {
     if (!_broadcasting || _polling) return;
     _polling = true;
     try {
@@ -188,7 +188,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       await _closePeer(id);
     }
     await _releaseMedia();
-    if (mounted) setState(() => _broadcasting = false);
+    if (mounted) setState(() {\n      _broadcasting = false;\n      _liveComments = [];\n      _liveGifts = [];\n      _liveReactions = [];\n    });
   }
 
   Future<void> _releaseMedia() async {
@@ -329,6 +329,74 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
               avatar: const CircleAvatar(child: Icon(Icons.headphones_rounded, size: 15)),
               label: Text('مستمع ${id.substring(0, id.length > 6 ? 6 : id.length)}'),
             )).toList()),
+          ],
+          if (_broadcasting) ...[
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: violet.withValues(alpha: .28)),
+                boxShadow: [BoxShadow(color: violet.withValues(alpha: .08), blurRadius: 18, offset: const Offset(0, 7))],
+              ),
+              child: DefaultTabController(
+                length: 3,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(children: [
+                      const Icon(Icons.dynamic_feed_rounded, color: violet),
+                      const SizedBox(width: 8),
+                      const Expanded(child: Text('التفاعل المباشر', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16))),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(color: const Color(0x1F21D4C2), borderRadius: BorderRadius.circular(20)),
+                        child: const Text('تحديث تلقائي', style: TextStyle(color: Color(0xFF168F84), fontSize: 10, fontWeight: FontWeight.w800)),
+                      ),
+                    ]),
+                    const SizedBox(height: 10),
+                    TabBar(
+                      labelColor: violet,
+                      unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
+                      indicatorColor: teal,
+                      tabs: [
+                        Tab(text: 'التعليقات ${_liveComments.length}'),
+                        Tab(text: 'الهدايا ${_liveGifts.length}'),
+                        Tab(text: 'التفاعلات ${_liveReactions.length}'),
+                      ],
+                    ),
+                    SizedBox(
+                      height: 265,
+                      child: TabBarView(children: [
+                        _activityList(_liveComments, (row) => ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                          leading: const CircleAvatar(radius: 16, child: Icon(Icons.person_outline_rounded, size: 17)),
+                          title: Text(row['display_name']?.toString() ?? 'عضو', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                          subtitle: Text(row['body']?.toString() ?? '', maxLines: 3, overflow: TextOverflow.ellipsis),
+                          trailing: row['moderation_status'] == 'visible' ? const Icon(Icons.check_circle, color: Colors.green, size: 16) : const Icon(Icons.visibility_off, size: 16),
+                        ), 'لا توجد تعليقات في هذه الجلسة.'),
+                        _activityList(_liveGifts, (row) => ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                          leading: const CircleAvatar(radius: 16, backgroundColor: Color(0x22FFB547), child: Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFB547), size: 17)),
+                          title: Text('${row['display_name'] ?? 'عضو'} أرسل ${row['gift_title'] ?? 'هدية'}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                          subtitle: Text('${row['quantity'] ?? 1} × ${row['total_tokens'] ?? 0} توكنز'),
+                        ), 'لم تصل هدايا بعد.'),
+                        _activityList(_liveReactions, (row) => ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                          leading: CircleAvatar(radius: 16, backgroundColor: teal.withValues(alpha: .14), child: Icon(_reactionIcon(row['reaction_code']?.toString()), color: teal, size: 17)),
+                          title: Text(row['display_name']?.toString() ?? 'عضو', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                          subtitle: Text(_reactionLabel(row['reaction_code']?.toString())),
+                        ), 'لا توجد تفاعلات بعد.'),
+                      ]),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
           if (_error != null) ...[
             const SizedBox(height: 14),

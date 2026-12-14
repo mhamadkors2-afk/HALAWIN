@@ -73,7 +73,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       final data = await widget.auth.getLiveRoom();
       if (!mounted) return;
       setState(() {
-        _room = data['room'] is Map ? Map<String, dynamic>.from(data['room'] as Map) : {};
+        _room = room;
         _comments = _rows(data['comments']);
         _gifts = _rows(data['gifts']);
         _catalog = _rows(data['catalog']);
@@ -293,7 +293,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
   }
 
-  Future<void> _react(String code) async {
+  Future<void> _openStickerPicker() async {\n    if (_room['status'] != 'live') return;\n    await showModalBottomSheet<void>(\n      context: context,\n      showDragHandle: true,\n      backgroundColor: Theme.of(context).colorScheme.surface,\n      builder: (sheetContext) => Padding(\n        padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),\n        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [\n          const Text('إرفاق ملصق تفاعلي', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),\n          const SizedBox(height: 14),\n          Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.spaceBetween, children: [\n            _stickerOption(sheetContext, 'laugh', 'ضاحك', Icons.sentiment_very_satisfied_rounded),\n            _stickerOption(sheetContext, 'cry', 'يبكي', Icons.sentiment_dissatisfied_rounded),\n            _stickerOption(sheetContext, 'happy', 'سعيد', Icons.mood_rounded),\n            _stickerOption(sheetContext, 'like', 'إعجاب', Icons.thumb_up_alt_rounded),\n            _stickerOption(sheetContext, 'angry', 'غاضب', Icons.sentiment_very_dissatisfied_rounded),\n          ]),\n        ]),\n      ),\n    );\n  }\n\n  Widget _stickerOption(BuildContext sheetContext, String code, String label, IconData icon) => SizedBox(\n    width: 92,\n    child: OutlinedButton(\n      onPressed: () { Navigator.pop(sheetContext); _react(code); },\n      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),\n      child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 25), const SizedBox(height: 5), Text(label, style: const TextStyle(fontSize: 11))]),\n    ),\n  );\n\n  Future<void> _react(String code) async {
     try {
       await widget.auth.sendLiveReaction(code);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تسجيل تفاعلك.')));
@@ -529,14 +529,19 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   const SizedBox(height: 20),
                   const Text('تفاعل مع الغرفة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      _reaction('like', 'إعجاب'),
-                      _reaction('heart', 'قلب'),
-                      _reaction('laugh', 'ضحك'),
-                      _reaction('clap', 'تصفيق'),
-                      _reaction('wow', 'مذهل'),
-                    ],
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      onPressed: live ? _openStickerPicker : null,
+                      icon: const Icon(Icons.add_reaction_outlined),
+                      label: const Text('إرفاق ملصق تفاعلي'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: violet,
+                        side: BorderSide(color: violet.withValues(alpha: .35)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      ),
+                    ),
                   ),
                 ],
                 if (allowGifts) ...[
@@ -614,7 +619,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     };
                     final rawBadgeColor = comment['membership_badge_color']?.toString() ?? '#7548E8';
                     final badgeColor = Color(int.tryParse(rawBadgeColor.replaceFirst('#', 'FF'), radix: 16) ?? 0xFF7548E8);
-                    final styleKey = comment['membership_comment_style']?.toString() ?? 'standard';
+                    final styleKey = comment['membership_comment_style']?.toString() ?? 'standard';\n                    final frameKey = comment['comment_frame_key']?.toString() ?? 'standard';\n                    final frameColor = switch (frameKey) {\n                      'royal' => const Color(0xFFFFB547),\n                      'crystal' => const Color(0xFF21D4C2),\n                      'neon' => const Color(0xFF9A75FF),\n                      'ornate' => const Color(0xFFD8A64E),\n                      _ => badgeColor,\n                    };
                     final isPremium = memberTitle != null && memberTitle.isNotEmpty;
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),
