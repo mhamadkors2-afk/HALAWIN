@@ -43,6 +43,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _publicId = '';
   String? _membershipTitle;
   String? _membershipBadgeColor;
+  String? _membershipBadgeKey;
   Map<String, String> _balances = {};
   List<Map<String, dynamic>> _transactions = [];
   Map<String, dynamic> _overview = {};
@@ -91,6 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _publicId = user is Map ? (user['public_id'] ?? '').toString() : '';
         _membershipTitle = user is Map && user['membership_title'] != null ? user['membership_title'].toString() : null;
         _membershipBadgeColor = user is Map && user['membership_badge_color'] != null ? user['membership_badge_color'].toString() : null;
+        _membershipBadgeKey = user is Map && user['membership_badge_key'] != null ? user['membership_badge_key'].toString() : null;
         _balances = balances;
         _transactions = history;
         _overview = overview;
@@ -391,7 +393,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
                     if (_membershipTitle != null) ...[
                       const SizedBox(width: 6),
-                      Icon(Icons.workspace_premium_rounded, size: 18,
+                      Icon(switch (_membershipBadgeKey) {
+                        'pro' => Icons.verified_rounded,
+                        'plus' => Icons.workspace_premium_rounded,
+                        'vip' => Icons.stars_rounded,
+                        'royal' => Icons.diamond_rounded,
+                        _ => Icons.workspace_premium_rounded,
+                      }, size: 18,
                         color: Color(int.tryParse((_membershipBadgeColor ?? '#FFB547').replaceFirst('#','FF'), radix: 16) ?? 0xFFFFB547)),
                     ],
                     IconButton(onPressed: _editDisplayName, tooltip: 'تعديل الاسم', icon: const Icon(Icons.edit_rounded, size: 17)),
