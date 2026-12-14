@@ -19,7 +19,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
   List<Map<String, dynamic>> _plans = [];
   Map<String, dynamic> _wheelConfig = {};
   List<Map<String, dynamic>> _versions = [];
-  List<Map<String, dynamic>> _claims = [];
+  List<Map<String, dynamic>> _claims = [];\n  List<Map<String, dynamic>> _wheelSegments = [];\n  List<Map<String, dynamic>> _wheelInventory = [];\n  final _wheelVersionNotes = TextEditingController();
 
   final _referrerTokens = TextEditingController(text: '0');
   final _referredTokens = TextEditingController(text: '0');
@@ -68,7 +68,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
     _planDiscount.dispose();
     _planBenefits.dispose();
     _wheelCost.dispose();
-    _dailySpins.dispose();
+    _dailySpins.dispose();\n    _wheelVersionNotes.dispose();
     super.dispose();
   }
 
@@ -109,7 +109,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
         _wheelEnabled = config['enabled'] == true;
         _wheelCost.text = config['token_cost']?.toString() ?? '0';
         _dailySpins.text = config['daily_free_spins']?.toString() ?? '0';
-        _versionId = config['current_version_id']?.toString();
+        _versionId = config['current_version_id']?.toString();\n        _wheelSegments = wheelData['segments'] is List ? (wheelData['segments'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : [];\n        _wheelInventory = wheelData['inventory'] is List ? (wheelData['inventory'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : [];
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
@@ -195,6 +195,111 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
       _planCommentStyle = plan['comment_style']?.toString() ?? 'standard';\n      _planProfileFrame = plan['profile_frame_key']?.toString() ?? 'none';\n      _planCommentFrame = plan['comment_frame_key']?.toString() ?? 'standard';
       _planActive = plan['is_active'] == true;
     });
+  }
+
+  Future<void> _editWheelSegment([Map<String, dynamic>? existing]) async {
+    final code = TextEditingController(text: existing?['code']?.toString() ?? '');
+    final label = TextEditingController(text: existing?['label']?.toString() ?? '');
+    final value = TextEditingController(text: (existing?['prizeValue'] ?? existing?['prize_value'] ?? '10').toString());
+    final rawChance = existing?['probabilityBps'] ?? existing?['probability_bps'] ?? 1000;
+    final chance = TextEditingController(text: ((int.tryParse(rawChance.toString()) ?? 0) / 100).toStringAsFixed(2));
+    String type = (existing?['prizeType'] ?? existing?['prize_type'] ?? 'TOKENS').toString();
+    String? inventoryId = (existing?['inventoryId'] ?? existing?['inventory_id'])?.toString();
+    bool active = existing?['isActive'] == true || existing?['is_active'] == true || existing == null;
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, update) => AlertDialog(
+        title: Text(existing == null ? 'إضافة خانة للعجلة' : 'تعديل الخانة'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: code, decoration: const InputDecoration(labelText: 'رمز الخانة (إنجليزي)')),
+          TextField(controller: label, decoration: const InputDecoration(labelText: 'اسم الجائزة')),
+          DropdownButtonFormField<String>(
+            value: type,
+            decoration: const InputDecoration(labelText: 'نوع الجائزة'),
+            items: const [
+              DropdownMenuItem(value: 'TOKENS', child: Text('توكنز')),
+              DropdownMenuItem(value: 'POINTS', child: Text('نقاط')),
+              DropdownMenuItem(value: 'WALLET_CREDIT', child: Text('رصيد محفظة')),
+              DropdownMenuItem(value: 'FREE_SPIN', child: Text('لفة مجانية')),
+              DropdownMenuItem(value: 'NO_PRIZE', child: Text('حظ أوفر')),
+              DropdownMenuItem(value: 'COUPON', child: Text('قسيمة')),
+              DropdownMenuItem(value: 'SUBSCRIPTION', child: Text('اشتراك')),
+              DropdownMenuItem(value: 'PHYSICAL', child: Text('جائزة عينية')),
+            ],
+            onChanged: (v) => update(() { type = v ?? 'TOKENS'; if (type == 'NO_PRIZE') value.text = '0'; }),
+          ),
+          if (type == 'PHYSICAL')
+            DropdownButtonFormField<String>(
+              value: _wheelInventory.any((row) => row['id']?.toString() == inventoryId) ? inventoryId : null,
+              decoration: const InputDecoration(labelText: 'المخزون المرتبط'),
+              items: _wheelInventory.where((row) => row['is_active'] == true).map((row) => DropdownMenuItem(
+                value: row['id'].toString(), child: Text(row['title']?.toString() ?? 'جائزة'),
+              )).toList(),
+              onChanged: (v) => update(() => inventoryId = v),
+            ),
+          TextField(controller: value, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قيمة الجائزة (0 فقط لحظ أوفر)')),
+          TextField(controller: chance, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'احتمال الظهور %')),
+          SwitchListTile(contentPadding: EdgeInsets.zero, value: active, onChanged: (v) => update(() => active = v), title: const Text('خانة فعالة')),
+          const Text('مجموع احتمالات الخانات الفعالة يجب أن يساوي 100%.', style: TextStyle(fontSize: 11, color: Colors.grey)),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            final percent = double.tryParse(chance.text.replaceAll(',', '.'));
+            final prize = int.tryParse(value.text);
+            if (code.text.trim().length < 2 || label.text.trim().isEmpty || percent == null || percent < 0 || percent > 100 || prize == null || prize < 0) return;
+            if (type == 'NO_PRIZE' && prize != 0) return;
+            if (type != 'NO_PRIZE' && prize <= 0) return;
+            if (type == 'PHYSICAL' && inventoryId == null) return;
+            Navigator.pop(dialogContext, {
+              'code': code.text.trim().toLowerCase(), 'label': label.text.trim(),
+              'prizeType': type, 'prizeValue': prize,
+              'probabilityBps': active ? (percent * 100).round() : 0,
+              'isActive': active,
+              if (type == 'PHYSICAL') 'inventoryId': inventoryId,
+            });
+          }, child: const Text('حفظ الخانة')),
+        ],
+      )),
+    );
+    code.dispose(); label.dispose(); value.dispose(); chance.dispose();
+    if (result == null) return;
+    setState(() {
+      if (existing == null) {
+        _wheelSegments = [..._wheelSegments, result];
+      } else {
+        final index = _wheelSegments.indexWhere((row) => row['code']?.toString() == existing['code']?.toString());
+        if (index >= 0) _wheelSegments[index] = result;
+      }
+    });
+  }
+
+  Future<void> _createWheelVersion() async {
+    if (_wheelSegments.length < 2) { _message('أضف خانتين على الأقل قبل إنشاء إصدار الاحتمالات.'); return; }
+    final total = _wheelSegments.fold<int>(0, (sum, row) => sum + (int.tryParse((row['probabilityBps'] ?? row['probability_bps'] ?? '0').toString()) ?? 0));
+    if (total != 10000) { _message('مجموع احتمالات الخانات يجب أن يساوي 100%. المجموع الحالي ${(total / 100).toStringAsFixed(2)}%.'); return; }
+    setState(() => _busy = true);
+    try {
+      final segments = _wheelSegments.map((row) => {
+        'code': row['code'], 'label': row['label'],
+        'prizeType': row['prizeType'] ?? row['prize_type'],
+        'prizeValue': int.tryParse((row['prizeValue'] ?? row['prize_value'] ?? '0').toString()) ?? 0,
+        'probabilityBps': int.tryParse((row['probabilityBps'] ?? row['probability_bps'] ?? '0').toString()) ?? 0,
+        'isActive': row['isActive'] ?? (row['is_active'] == true),
+        if ((row['prizeType'] ?? row['prize_type']) == 'PHYSICAL') 'inventoryId': row['inventoryId'] ?? row['inventory_id'],
+        if (row['image_url'] != null) 'imageUrl': row['image_url'],
+      }).toList();
+      final response = await widget.auth.createWheelVersion(segments: segments, notes: _wheelVersionNotes.text);
+      final version = response['version'];
+      final versionId = version is Map ? version['id']?.toString() : null;
+      final savedSegments = _wheelSegments.map((row) => Map<String, dynamic>.from(row)).toList();
+      await _refresh();
+      if (mounted) {
+        setState(() { _versionId = versionId; _wheelSegments = savedSegments; });
+        _message('تم إنشاء إصدار جديد لخانات العجلة. احفظ الإعدادات لتفعيله.');
+      }
+    } catch (e) { if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', '')); }
+    finally { if (mounted) setState(() => _busy = false); }
   }
 
   Future<void> _saveWheel() async {
@@ -393,7 +498,33 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
         onChanged: _busy ? null : (v) => setState(() => _versionId = v),
       ),
       const SizedBox(height: 10),
-      FilledButton(onPressed: _busy ? null : _saveWheel, child: const Text('حفظ إعدادات العجلة')),
+      const Divider(height: 24),
+       Row(children: [
+         const Expanded(child: Text('خانات الجوائز والاحتمالات', style: TextStyle(fontWeight: FontWeight.w900))),
+         TextButton.icon(onPressed: _busy ? null : () => _editWheelSegment(), icon: const Icon(Icons.add_rounded), label: const Text('إضافة خانة')),
+       ]),
+       Text('مجموع الاحتمالات: ${(_wheelSegments.fold<int>(0, (sum, row) => sum + (int.tryParse((row['probabilityBps'] ?? row['probability_bps'] ?? '0').toString()) ?? 0)) / 100).toStringAsFixed(2)}%', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+       ..._wheelSegments.map((segment) {
+         final bps = int.tryParse((segment['probabilityBps'] ?? segment['probability_bps'] ?? '0').toString()) ?? 0;
+         final title = (segment['label'] ?? '').toString();
+         final code = (segment['code'] ?? '').toString();
+         final type = (segment['prizeType'] ?? segment['prize_type'] ?? '').toString();
+         final expected = (bps / 10000 * 1000).round();
+         return Card(
+           margin: const EdgeInsets.only(top: 7),
+           child: ListTile(
+             title: Text(title.isEmpty ? code : title, style: const TextStyle(fontWeight: FontWeight.w800)),
+             subtitle: Text('${(bps / 100).toStringAsFixed(2)}% • تقريباً $expected مرة من كل 1000 لفة • $type'),
+             trailing: Wrap(mainAxisSize: MainAxisSize.min, children: [
+               IconButton(onPressed: _busy ? null : () => _editWheelSegment(segment), icon: const Icon(Icons.edit_outlined)),
+               IconButton(onPressed: _busy ? null : () => setState(() => _wheelSegments.removeWhere((row) => row['code']?.toString() == code)), icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent)),
+             ]),
+           ),
+         );
+       }),
+       TextField(controller: _wheelVersionNotes, decoration: const InputDecoration(labelText: 'ملاحظات إصدار الاحتمالات')),
+       OutlinedButton.icon(onPressed: _busy ? null : _createWheelVersion, icon: const Icon(Icons.rule_folder_outlined), label: const Text('إنشاء إصدار احتمالات جديد')),
+       FilledButton(onPressed: _busy ? null : _saveWheel, child: const Text('حفظ إعدادات العجلة')),
     ]))),
     Text('مطالبات الجوائز • ${_claims.length}', style: Theme.of(context).textTheme.titleMedium),
     ..._claims.map((claim) {
