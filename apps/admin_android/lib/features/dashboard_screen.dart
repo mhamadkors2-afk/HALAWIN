@@ -1,0 +1,150 @@
+import 'package:flutter/material.dart';
+import '../core/admin_auth_service.dart';
+
+class DashboardScreen extends StatefulWidget {
+  const DashboardScreen({super.key, required this.auth, required this.onSignOut});
+  final AdminAuthService auth;
+  final VoidCallback onSignOut;
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  bool _loading = true;
+  String? _error;
+  Map<String, dynamic> _admin = {};
+  Map<String, dynamic> _dashboard = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final admin = await widget.auth.verifyAdmin();
+      final dashboard = await widget.auth.getDashboard();
+      if (!mounted) return;
+      setState(() { _admin = admin; _dashboard = dashboard; });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String _findValue(Iterable<String> keys) {
+    for (final source in [_dashboard, if (_dashboard['stats'] is Map) Map<String, dynamic>.from(_dashboard['stats'] as Map)]) {
+      for (final key in keys) {
+        final value = source[key];
+        if (value != null && value is! Map && value is! List) return value.toString();
+      }
+    }
+    return '—';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final role = _admin['role'] ?? _admin['role_code'] ?? 'admin';
+    return Scaffold(
+      appBar: AppBar(
+        title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('HALAWIN Admin', style: TextStyle(fontWeight: FontWeight.w800)),
+          Text('مركز إدارة المنصة', style: TextStyle(fontSize: 11)),
+        ]),
+        actions: [
+          IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: 'تحديث'),
+          IconButton(onPressed: widget.onSignOut, icon: const Icon(Icons.logout), tooltip: 'تسجيل الخروج'),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Card(child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(children: [
+                const CircleAvatar(radius: 24, child: Icon(Icons.verified_user_outlined)),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('جلسة إدارية موثقة', style: TextStyle(fontWeight: FontWeight.bold)),
+                  Text('الصلاحية: $role'),
+                ])),
+                const Icon(Icons.shield_rounded, color: Color(0xFF21D4C2)),
+              ]),
+            )),
+            const SizedBox(height: 16),
+            if (_loading) const Padding(
+              padding: EdgeInsets.all(36),
+              child: Center(child: CircularProgressIndicator()),
+            ) else if (_error != null) Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(children: [
+                  const Icon(Icons.cloud_off_outlined, size: 36, color: Colors.orange),
+                  const SizedBox(height: 8),
+                  Text(_error!, textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                  OutlinedButton(onPressed: _refresh, child: const Text('إعادة المحاولة')),
+                ]),
+              ),
+            ) else ...[
+              Text('نظرة عامة', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 1.65,
+                children: [
+                  _metric('المستخدمون', _findValue(['users','totalUsers','total_users']), Icons.people_alt_outlined),
+                  _metric('المستخدمون النشطون', _findValue(['activeUsers','active_users']), Icons.person_check_alt_1),
+                  _metric('طلبات معلّقة', _findValue(['pendingTopups','pending_topups']), Icons.pending_actions),
+                  _metric('حركة الدفتر', _findValue(['ledgerTransactions','ledger_transactions']), Icons.receipt_long),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text('أقسام الإدارة', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              ...[
+                ('المستخدمون', Icons.people_outline, 'إدارة الحسابات والحظر ومراجعة المستخدمين'),
+                ('الشحن والتوكنز', Icons.currency_exchange, 'مراجعة طلبات التحويل وإدارة أرصدة التوكنز'),
+                ('الإحالات والاشتراكات', Icons.group_add_outlined, 'مراجعة الإحالات وخطط الاشتراك'),
+                ('عجلة الجوائز', Icons.casino_outlined, 'الاحتمالات والمخزون والمطالبات'),
+                ('المسابقات والفعاليات', Icons.emoji_events_outlined, 'إدارة الحملات والأنشطة'),
+                ('الراديو والغرفة', Icons.graphic_eq, 'إدارة البث والغرفة الرسمية'),
+                ('الأمان والسجلات', Icons.security_outlined, 'الصلاحيات وسجل التدقيق'),
+              ].map((item) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: Icon(item.$2, color: Theme.of(context).colorScheme.primary),
+                  title: Text(item.$1, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(item.$3),
+                  trailing: const Icon(Icons.lock_outline, size: 17),
+                ),
+              )),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _metric(String title, String value, IconData icon) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Icon(icon, color: Theme.of(context).colorScheme.primary),
+        Text(value, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
+        Text(title, style: Theme.of(context).textTheme.bodySmall),
+      ]),
+    ),
+  );
+}
