@@ -544,7 +544,37 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
                       leading: Icon(channel['is_active'] == true ? Icons.radio : Icons.radio_button_off, color: const Color(0xFF21D4C2)),
                       title: Text(channel['title']?.toString() ?? ''),
                       subtitle: Text(channel['stream_url']?.toString() ?? 'لا يوجد رابط بث'),
-                      trailing: IconButton(onPressed: _busy ? null : () => _editChannel(channel), icon: const Icon(Icons.edit_outlined)),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'رفع ملف صوتي',
+                            onPressed: _busy ? null : () => _uploadTrack(channel),
+                            icon: const Icon(Icons.upload_file_rounded),
+                          ),
+                          IconButton(onPressed: _busy ? null : () => _editChannel(channel), icon: const Icon(Icons.edit_outlined)),
+                        ],
+                      ),
+                    ),
+                  )),
+                const SizedBox(height: 10),
+                _sectionTitle('المقاطع الصوتية', 'إدارة ترتيب المقاطع وتشغيلها ضمن قائمة القناة'),
+                const SizedBox(height: 8),
+                if (_radioTracks.isEmpty)
+                  const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لا توجد ملفات صوتية مرفوعة بعد. استخدم زر الرفع بجانب القناة.')))
+                else
+                  ..._radioTracks.map((track) => Card(
+                    child: ListTile(
+                      leading: Icon(track['is_active'] == true ? Icons.music_note_rounded : Icons.music_off_rounded),
+                      title: Text(track['title']?.toString() ?? 'مقطع صوتي'),
+                      subtitle: Text(_channels.firstWhere(
+                        (c) => c['id']?.toString() == track['channel_id']?.toString(),
+                        orElse: () => {'title': 'قناة غير معروفة'},
+                      )['title']?.toString() ?? 'قناة'),
+                      trailing: Switch(
+                        value: track['is_active'] == true,
+                        onChanged: _busy ? null : (_) => _toggleTrack(track),
+                      ),
                     ),
                   )),
                 const SizedBox(height: 22),
