@@ -32,11 +32,12 @@ class NeonAuthService {
     await _secureStorage.write(key: _tokenKey, value: _token);
   }
 
-  Future<void> signUp({required String phone, required String password}) async {
+  Future<void> signUp({required String phone, required String password, String? referralCode}) async {
     await initialize();
     final response = await _apiDio!.post('/api/v1/auth/register', data: {
       'phone': phone.trim(),
       'password': password,
+      if (referralCode != null && referralCode.trim().isNotEmpty) 'referralCode': referralCode.trim(),
     });
     await _saveToken(response.data);
   }
@@ -139,6 +140,12 @@ class NeonAuthService {
     final rows = (response.data as Map)['claims'];
     if (rows is! List) return [];
     return rows.whereType<Map>().map((row) => Map<String,dynamic>.from(row)).toList();
+  }
+
+  Future<Map<String, dynamic>> getMyReferrals() async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/referrals/me', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
   }
 
   Future<Map<String, dynamic>> getTopupSettings() async {
