@@ -18,6 +18,7 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
   double _rotation = 0;
   bool _loading = true;
   bool _spinning = false;
+  String? _pendingSpinKey;
   String? _error;
   Map<String,dynamic> _wheel = {};
   List<Map<String,dynamic>> _segments = [];
@@ -71,10 +72,10 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
     if(_spinning||_segments.isEmpty)return;
     setState((){_spinning=true;_error=null;});
     try {
-      final key='${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1<<32)}';
+      final key=_pendingSpinKey ??= '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1<<32)}';
       final response=await widget.authService.spinWheel(idempotencyKey:key);
       final spin=response['spin'];
-      final result=spin is Map?spin['result']:null;
+      final result=spin is Map?(spin['result']??spin['result_snapshot']):null;
       if(result is! Map)throw StateError('invalid_spin_result');
       final resultMap=Map<String,dynamic>.from(result);
       final selectedId=resultMap['segmentId']?.toString();
@@ -97,6 +98,7 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
       if (!mounted) { return; }
       await _showResult(resultMap,spin is Map?spin['claim']:null);
       await _load();
+      _pendingSpinKey=null;
       widget.onBalancesChanged();
     }catch(error){
       if (mounted) { setState(() => _error = 'لم تكتمل اللفة: تحقق من رصيد التوكنز أو حالة العجلة ثم أعد المحاولة.'); }
