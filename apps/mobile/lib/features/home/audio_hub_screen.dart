@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
-import '../../core/auth/neon_auth_service.dart';
+import '../../core/auth/supabase_auth_service.dart';
 import 'live_room_screen.dart';
 
 class AudioHubScreen extends StatefulWidget {
   const AudioHubScreen({super.key, required this.auth});
-  final NeonAuthService auth;
+  final SupabaseAuthService auth;
 
   @override
   State<AudioHubScreen> createState() => _AudioHubScreenState();
