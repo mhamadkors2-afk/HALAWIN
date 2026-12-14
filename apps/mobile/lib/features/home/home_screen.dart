@@ -87,14 +87,38 @@ class _HomeScreenState extends State<HomeScreen> {
         final latest = fresh.last;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 5),
+          duration: const Duration(seconds: 6),
+          elevation: 18,
+          backgroundColor: const Color(0xFF1B1930),
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: HalawinPalette.teal.withValues(alpha: .48), width: 1),
+          ),
+          dismissDirection: DismissDirection.horizontal,
           content: Row(children: [
-            const Icon(Icons.notifications_active_rounded, color: Color(0xFFFFB547)),
-            const SizedBox(width: 10),
+            Container(
+              width: 42, height: 42,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [HalawinPalette.plum, HalawinPalette.teal]),
+                borderRadius: BorderRadius.circular(13),
+                boxShadow: [BoxShadow(color: HalawinPalette.teal.withValues(alpha: .24), blurRadius: 12, spreadRadius: 1)],
+              ),
+              child: const Icon(Icons.notifications_active_rounded, color: Colors.white, size: 22),
+            ),
+            const SizedBox(width: 11),
             Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(latest['title']?.toString() ?? 'إشعار جديد', style: const TextStyle(fontWeight: FontWeight.w900)),
-              if ((latest['body']?.toString() ?? '').isNotEmpty) Text(latest['body'].toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text(latest['title']?.toString() ?? 'إشعار جديد',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+              if ((latest['body']?.toString() ?? '').isNotEmpty)
+                Text(latest['body'].toString(), maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70, fontSize: 11, height: 1.35)),
+              if (fresh.length > 1)
+                Text('و ${fresh.length - 1} إشعارات أخرى', style: const TextStyle(color: Color(0xFF21D4C2), fontSize: 10, fontWeight: FontWeight.w800)),
             ])),
+            const SizedBox(width: 6),
+            const Icon(Icons.arrow_forward_ios_rounded, color: Colors.white54, size: 13),
           ]),
         ));
       }
