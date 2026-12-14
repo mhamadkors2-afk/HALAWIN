@@ -29,7 +29,7 @@ class _AdminGateState extends State<AdminGate> {
         _authorized = true;
       }
     } catch (_) {
-      await widget.auth.signOut();
+      try { await widget.auth.signOut(); } catch (_) { /* platform storage may be unavailable in widget tests */ }
     }
     if (mounted) setState(() => _loading = false);
   }
