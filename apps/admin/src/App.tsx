@@ -22,7 +22,7 @@ const sections = [
 type AccessState = 'loading' | 'signed_out' | 'not_admin' | 'ready' | 'error';
 type TopupOrder = {
   id: string; display_name: string | null; phone_e164: string;
-  payable_amount_syp: string; tokens_to_credit: string; exchange_rate_syp_per_token: string;
+  payable_amount_syp: string; tokens_to_credit: string; wallet_amount_syp: string; credit_unit_code: string; exchange_rate_syp_per_token: string;
   transfer_reference: string; status: string; admin_note: string | null;
   user_note: string | null; created_at: string;
 };
@@ -83,10 +83,10 @@ function TopupsPanel() {
       const response = await fetch(`${API_BASE}/api/v1/admin/topups/${order.id}/review`, {
         method:'POST', headers, body:JSON.stringify({decision, note: decision==='reject' ? 'لم يتم تأكيد وصول التحويل.' : 'تم التحقق من التحويل يدوياً.'}),
       });
-      const data = await response.json() as {error?:string;tokensCredited?:string};
+      const data = await response.json() as {error?:string;creditedAmount?:string;creditUnit?:string};
       if (!response.ok) throw new Error(data.error ?? 'تعذر مراجعة الطلب.');
       setError(false);
-      setMessage(decision==='approve' ? `تم اعتماد الطلب وإضافة ${data.tokensCredited} توكنز.` : 'تم رفض طلب الشحن.');
+      setMessage(decision==='approve' ? `تم اعتماد الطلب وإضافة ${data.creditUnit==='WALLET'?`${data.creditedAmount} ل.س إلى المحفظة`:`${data.creditedAmount} توكنز`}.` : 'تم رفض طلب الشحن.');
       await refresh();
     } catch(e) { setError(true); setMessage(e instanceof Error ? e.message : 'تعذر تنفيذ العملية.'); }
     finally { setBusy(false); }
@@ -167,7 +167,7 @@ function TopupsPanel() {
               </div>
               <div className="order-data">
                 <div><small>المبلغ</small><strong>{Number(order.payable_amount_syp).toLocaleString('ar-SY')} ل.س</strong></div>
-                <div><small>التوكنز</small><strong>{Number(order.tokens_to_credit).toLocaleString('en-US')}</strong></div>
+                <div><small>{order.credit_unit_code==='WALLET'?'رصيد المحفظة':'التوكنز'}</small><strong>{order.credit_unit_code==='WALLET'?`${Number(order.wallet_amount_syp).toLocaleString('ar-SY')} ل.س`:Number(order.tokens_to_credit).toLocaleString('en-US')}</strong></div>
                 <div><small>رقم التحويل</small><strong dir="ltr">{order.transfer_reference}</strong></div>
                 <div><small>سعر التوكن</small><strong>{Number(order.exchange_rate_syp_per_token).toLocaleString('ar-SY')} ل.س</strong></div>
               </div>
