@@ -18,7 +18,7 @@ Last updated: 2026-12-14
 - [x] Wheel probability versioning, spin history, free-spin grants, inventory, and prize claims tables.
 - [x] Safe initial state: no customer accounts, no configured token price, Sham Cash top-ups disabled, wheel disabled, no prize inventory, and no active probability version.
 - [ ] Referral, subscription, token marketplace, sponsor/ad campaign, and full financial-reporting schemas and workflows.
-- [ ] Cash-prize claim and manual payout-proof workflow.
+- [x] Cash-prize claims with manual administrator approval and payout-proof reference; no automatic payout.
 
 ## Current economy behavior
 - WALLET is internal and non-withdrawable; users can convert it into whole TOKENS at the current admin-set rate.
@@ -32,7 +32,7 @@ Last updated: 2026-12-14
 - Active probability versions must total 10000 basis points.
 - The mobile client animates to the result returned by the API; it cannot choose the prize.
 - Idempotency keys, transaction locking, limited inventory, free-spin consumption, and ledger posting are handled server-side.
-- Physical, coupon, and subscription claims have review/delivery states.
+- Physical, coupon, subscription, and cash-prize claims have review/delivery states. Cash prizes are tracked as claims and are only marked delivered after an administrator records an external payment reference.
 
 ## Validation
 - Neon schema inspection confirms the phone-audit fields, wheel tables, and top-up tables exist.
