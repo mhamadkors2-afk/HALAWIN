@@ -407,6 +407,77 @@ class AdminAuthService {
     }, options: _authOptions);
   }
 
+  Future<Map<String, dynamic>> getAdminActivities() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/activities', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<void> createContest({required String title, required String description, required String status}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/contests', data: {'title': title, 'description': description, 'status': status}, options: _authOptions);
+  }
+
+  Future<void> updateContestStatus({required String id, required String status}) async {
+    await initialize();
+    await _api.put('/api/v1/admin/contests/$id/status', data: {'status': status}, options: _authOptions);
+  }
+
+  Future<void> createQuiz({required String title, required String description, required int pointsReward, required List<Map<String, dynamic>> questions, required String status}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/quizzes', data: {
+      'title': title,
+      'description': description,
+      'pointsReward': pointsReward,
+      'questions': questions,
+      'status': status,
+    }, options: _authOptions);
+  }
+
+  Future<void> updateQuizStatus({required String id, required String status}) async {
+    await initialize();
+    await _api.put('/api/v1/admin/quizzes/$id/status', data: {'status': status}, options: _authOptions);
+  }
+
+  Future<void> createTask({required String code, required String title, required String description, required String taskType, required int targetValue, required int rewardPoints, required bool isActive}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/tasks', data: {
+      'code': code,
+      'title': title,
+      'description': description,
+      'taskType': taskType,
+      'targetValue': targetValue,
+      'rewardPoints': rewardPoints,
+      'isActive': isActive,
+    }, options: _authOptions);
+  }
+
+  Future<void> updateTaskActive({required String id, required bool isActive}) async {
+    await initialize();
+    await _api.put('/api/v1/admin/tasks/$id', data: {'isActive': isActive}, options: _authOptions);
+  }
+
+  Future<void> createGift({required String code, required String title, required String iconKey, required int tokenCost, required bool isActive}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/gifts', data: {
+      'code': code,
+      'title': title,
+      'iconKey': iconKey,
+      'tokenCost': tokenCost,
+      'isActive': isActive,
+    }, options: _authOptions);
+  }
+
+  Future<void> updateGift({required String id, required String title, required String iconKey, required int tokenCost, required bool isActive}) async {
+    await initialize();
+    await _api.put('/api/v1/admin/gifts/$id', data: {
+      'title': title,
+      'iconKey': iconKey,
+      'tokenCost': tokenCost,
+      'isActive': isActive,
+    }, options: _authOptions);
+  }
+
   Future<void> signOut() async {
     _cookie = null;
     _jwt = null;
