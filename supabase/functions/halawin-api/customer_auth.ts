@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { createHmac, randomBytes, randomUUID, randomInt, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'npm:hono@4.6.16';
 import { SignJWT, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'npm:jose@6.0.8';
