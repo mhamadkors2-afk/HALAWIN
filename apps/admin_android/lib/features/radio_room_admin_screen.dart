@@ -17,6 +17,9 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
   final _channelTitle = TextEditingController();
   final _channelDescription = TextEditingController();
   final _channelUrl = TextEditingController();
+  final _programTitle = TextEditingController();
+  final _programHost = TextEditingController();
+  final _programDescription = TextEditingController();
   bool _adminOnly = true;
   bool _channelActive = false;
   String _roomStatus = 'closed';
@@ -25,6 +28,11 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
   bool _busy = false;
   String? _error;
   List<Map<String, dynamic>> _channels = [];
+  List<Map<String, dynamic>> _programs = [];
+  String? _programChannelId;
+  DateTime _programStart = DateTime.now().add(const Duration(hours: 1));
+  DateTime _programEnd = DateTime.now().add(const Duration(hours: 2));
+  bool _programPublished = false;
 
   @override
   void initState() {
@@ -41,6 +49,9 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
     _channelTitle.dispose();
     _channelDescription.dispose();
     _channelUrl.dispose();
+    _programTitle.dispose();
+    _programHost.dispose();
+    _programDescription.dispose();
     super.dispose();
   }
 
@@ -50,6 +61,7 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
       final results = await Future.wait([
         widget.auth.getLiveRoom(),
         widget.auth.getRadioChannels(),
+        widget.auth.getRadioPrograms(),
       ]);
       final room = (results[0] as Map<String, dynamic>)['room'];
       if (room is Map) {
@@ -59,7 +71,11 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
         _roomStatus = room['status']?.toString() ?? 'closed';
         _adminOnly = room['admin_only_publish'] == true;
       }
-      if (mounted) setState(() => _channels = results[1] as List<Map<String, dynamic>>);
+      if (mounted) setState(() {
+        _channels = results[1] as List<Map<String, dynamic>>;
+        _programs = results[2] as List<Map<String, dynamic>>;
+        _programChannelId ??= _channels.isNotEmpty ? _channels.first['id']?.toString() : null;
+      });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -131,6 +147,60 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Future<void> _pickProgramDate({required bool start}) async {
+    final current = start ? _programStart : _programEnd;
+    final date = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: DateTime.now().subtract(const Duration(days: 1)),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(current));
+    if (time == null || !mounted) return;
+    final selected = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    setState(() {
+      if (start) {
+        _programStart = selected;
+        if (!_programEnd.isAfter(selected)) _programEnd = selected.add(const Duration(hours: 1));
+      } else {
+        _programEnd = selected;
+      }
+    });
+  }
+
+  Future<void> _createProgram() async {
+    final channelId = _programChannelId;
+    if (channelId == null || _programTitle.text.trim().isEmpty || !_programEnd.isAfter(_programStart)) {
+      setState(() => _error = 'أدخل اسم البرنامج واختر قناة ووقت نهاية بعد وقت البداية.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      await widget.auth.createRadioProgram(
+        channelId: channelId,
+        title: _programTitle.text.trim(),
+        hostName: _programHost.text.trim(),
+        description: _programDescription.text.trim(),
+        startsAt: _programStart,
+        endsAt: _programEnd,
+        isPublished: _programPublished,
+      );
+      _programTitle.clear();
+      _programHost.clear();
+      _programDescription.clear();
+      await _refresh();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إنشاء البرنامج الإذاعي.')));
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _dateLabel(DateTime value) =>
+      '${value.day}/${value.month}/${value.year} • ${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {
@@ -239,6 +309,58 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
                       trailing: IconButton(onPressed: _busy ? null : () => _editChannel(channel), icon: const Icon(Icons.edit_outlined)),
                     ),
                   )),
+                const SizedBox(height: 22),
+                _sectionTitle('جدول البرامج', 'أنشئ البرامج وحدد وقت البث والقناة'),
+                const SizedBox(height: 10),
+                Card(child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    TextField(controller: _programTitle, decoration: const InputDecoration(labelText: 'اسم البرنامج')),
+                    const SizedBox(height: 10),
+                    TextField(controller: _programHost, decoration: const InputDecoration(labelText: 'اسم المذيع أو المضيف')),
+                    const SizedBox(height: 10),
+                    TextField(controller: _programDescription, maxLines: 2, decoration: const InputDecoration(labelText: 'وصف البرنامج')),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: _channels.any((c) => c['id']?.toString() == _programChannelId) ? _programChannelId : null,
+                      decoration: const InputDecoration(labelText: 'قناة البرنامج'),
+                      items: _channels.map((channel) => DropdownMenuItem(
+                        value: channel['id'].toString(),
+                        child: Text(channel['title']?.toString() ?? ''),
+                      )).toList(),
+                      onChanged: _busy ? null : (value) => setState(() => _programChannelId = value),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : () => _pickProgramDate(start: true),
+                      icon: const Icon(Icons.event_available_rounded),
+                      label: Text('بداية البرنامج: ${_dateLabel(_programStart)}'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : () => _pickProgramDate(start: false),
+                      icon: const Icon(Icons.event_busy_rounded),
+                      label: Text('نهاية البرنامج: ${_dateLabel(_programEnd)}'),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _programPublished,
+                      onChanged: _busy ? null : (value) => setState(() => _programPublished = value),
+                      title: const Text('نشر البرنامج للمستخدمين'),
+                    ),
+                    FilledButton(onPressed: _busy || _channels.isEmpty ? null : _createProgram, child: const Text('حفظ البرنامج')),
+                  ]),
+                )),
+                if (_programs.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  ..._programs.map((program) => Card(
+                    child: ListTile(
+                      leading: Icon(program['is_published'] == true ? Icons.event_available : Icons.event_note),
+                      title: Text(program['title']?.toString() ?? ''),
+                      subtitle: Text('${program['channel_title'] ?? ''} • ${program['starts_at'] ?? ''}'),
+                      trailing: Text(program['is_published'] == true ? 'منشور' : 'مسودة'),
+                    ),
+                  )),
+                ],
                 const SizedBox(height: 28),
                 const Text(
                   'تنبيه تقني: التطبيق يشغّل روابط البث الصوتي HTTPS التي توفرها الإدارة. لم يتم إنشاء خادم استضافة صوتية مدفوع أو تلقائي؛ يجب أن يكون رابط البث متاحاً فعلياً حتى يسمع المستخدمون الصوت.',
