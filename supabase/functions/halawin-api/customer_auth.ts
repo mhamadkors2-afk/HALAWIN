@@ -505,16 +505,24 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const title=typeof body?.title==='string'?body.title.trim():'';
     const days=Number(body?.durationDays),price=Number(body?.tokenPrice),spins=Number(body?.freeSpins??0);
     const benefits=Array.isArray(body?.benefits)?body.benefits:[];
+    const badgeKey=typeof body?.badgeKey==='string'?body.badgeKey.trim():'member';
+    const badgeColor=typeof body?.badgeColor==='string'?body.badgeColor:'#7548E8';
+    const commentStyle=typeof body?.commentStyle==='string'?body.commentStyle:'standard';
+    const discountPercent=Number(body?.discountPercent??0);
     if(!/^[a-z0-9_-]{2,60}$/.test(code)||!title||title.length>120||
        !Number.isInteger(days)||days<1||days>3650||!Number.isSafeInteger(price)||price<0||
        !Number.isInteger(spins)||spins<0||spins>100||benefits.length>30||
        benefits.some((v:any)=>typeof v!=='string'||v.length>180)||
+       !/^[a-z0-9_-]{2,40}$/.test(badgeKey)||!/^#[0-9A-Fa-f]{6}$/.test(badgeColor)||
+       !['standard','highlight','premium_glow','royal'].includes(commentStyle)||
+       !Number.isInteger(discountPercent)||discountPercent<0||discountPercent>90||
        typeof body?.isActive!=='boolean')return c.json({error:'validation_error'},400);
     try{
       const result=await pool.query(
-        `INSERT INTO public.subscription_plans(code,title,description,duration_days,token_price,free_spins,benefits,is_active,created_by,updated_by)
-         VALUES($1,$2,$3,$4,$5::bigint,$6,$7::jsonb,$8,$9::uuid,$9::uuid) RETURNING *`,
-        [code,title,typeof body.description==='string'?body.description:null,days,String(price),spins,JSON.stringify(benefits),body.isActive,actor],
+        `INSERT INTO public.subscription_plans
+          (code,title,description,duration_days,token_price,free_spins,benefits,is_active,badge_key,badge_color,comment_style,discount_percent,created_by,updated_by)
+         VALUES($1,$2,$3,$4,$5::bigint,$6,$7::jsonb,$8,$9,$10,$11,$12,$13::uuid,$13::uuid) RETURNING *`,
+        [code,title,typeof body.description==='string'?body.description:null,days,String(price),spins,JSON.stringify(benefits),body.isActive,badgeKey,badgeColor,commentStyle,discountPercent,actor],
       );
       await pool.query(
         `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
@@ -538,15 +546,23 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const body=await c.req.json().catch(()=>null) as any;
     const days=Number(body?.durationDays),price=Number(body?.tokenPrice),spins=Number(body?.freeSpins??0);
     const benefits=Array.isArray(body?.benefits)?body.benefits:[];
+    const badgeKey=typeof body?.badgeKey==='string'?body.badgeKey.trim():'member';
+    const badgeColor=typeof body?.badgeColor==='string'?body.badgeColor:'#7548E8';
+    const commentStyle=typeof body?.commentStyle==='string'?body.commentStyle:'standard';
+    const discountPercent=Number(body?.discountPercent??0);
     if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id'))||typeof body?.title!=='string'||!body.title.trim()||
        !Number.isInteger(days)||days<1||days>3650||!Number.isSafeInteger(price)||price<0||
        !Number.isInteger(spins)||spins<0||spins>100||benefits.length>30||
-       benefits.some((v:any)=>typeof v!=='string'||v.length>180)||typeof body?.isActive!=='boolean'){
+       benefits.some((v:any)=>typeof v!=='string'||v.length>180)||
+       !/^[a-z0-9_-]{2,40}$/.test(badgeKey)||!/^#[0-9A-Fa-f]{6}$/.test(badgeColor)||
+       !['standard','highlight','premium_glow','royal'].includes(commentStyle)||
+       !Number.isInteger(discountPercent)||discountPercent<0||discountPercent>90||typeof body?.isActive!=='boolean'){
       return c.json({error:'validation_error'},400);
     }
     const result=await pool.query(
       `UPDATE public.subscription_plans SET title=$2,description=$3,duration_days=$4,token_price=$5::bigint,
-       free_spins=$6,benefits=$7::jsonb,is_active=$8,updated_by=$9::uuid,updated_at=now()
+       free_spins=$6,benefits=$7::jsonb,is_active=$8,badge_key=$9,badge_color=$10,comment_style=$11,
+        discount_percent=$12,updated_by=$13::uuid,updated_at=now()
        WHERE id=$1::uuid RETURNING *`,
       [c.req.param('id'),body.title.trim(),typeof body.description==='string'?body.description:null,
        days,String(price),spins,JSON.stringify(benefits),body.isActive,actor],
