@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'core/auth/neon_auth_service.dart';
+import 'core/auth/supabase_auth_service.dart';
 import 'features/auth/auth_gate.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(HalawinApp(authService: NeonAuthService()));
+  runApp(HalawinApp(authService: SupabaseAuthService()));
 }
 
 class HalawinApp extends StatelessWidget {
   const HalawinApp({super.key, required this.authService});
-  final NeonAuthService authService;
+  final SupabaseAuthService authService;
 
   static const Color midnight = Color(0xFF17152F);
   static const Color purple = Color(0xFF7548E8);
