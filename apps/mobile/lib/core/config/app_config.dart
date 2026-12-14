@@ -8,6 +8,6 @@ class AppConfig {
   static const apiBaseUrl = String.fromEnvironment(
     'HALAWIN_API_URL',
     defaultValue:
-        'https://br-cold-king-bgfpvel2-halawinapi.compute.c-9.eu-central-1.aws.neon.tech',
+        'https://etiyqwwqyvhchyvdneme.supabase.co/functions/v1/halawin-api',
   );
 }
