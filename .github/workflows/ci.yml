@@ -98,9 +98,10 @@ jobs:
       - name: Generate Android platform files
         working-directory: apps/admin_android
         run: |
-          flutter create --platforms=android --project-name=halawin_admin --org=com.halawin /tmp/halawin_admin_android
+          flutter create --platforms=android --project-name=admin --org=com.halawin /tmp/halawin_admin_android
           mkdir -p android
           cp -R /tmp/halawin_admin_android/android/. android/
+          sed -i 's/android:label="admin"/android:label="HALAWIN Admin"/' android/app/src/main/AndroidManifest.xml
       - name: Resolve packages, analyze and test
         working-directory: apps/admin_android
         run: |
