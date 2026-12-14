@@ -6,7 +6,7 @@
 - Android-first native-feeling mobile application built with Flutter.
 - Web-based administration console built with React and TypeScript.
 - Separate backend/API; mobile and admin clients never connect directly to PostgreSQL.
-- Neon PostgreSQL is the primary database.
+- Supabase PostgreSQL is the target primary database; Neon is retained as an untouched migration source until cutover validation.
 
 ## Initial release principles
 - Public online launch, developed against free tiers only.
@@ -24,9 +24,9 @@
 - `docs`: product, architecture, security, and delivery decisions.
 
 ## Current infrastructure
-- Neon project: `HALAWIN`
-- PostgreSQL database: `halawin`
-- Region: AWS Europe (Frankfurt)
+- Supabase project: `etiyqwwqyvhchyvdneme` (Frankfurt)
+- Supabase Edge Function: `halawin-api`
+- Neon project retained as migration source: `HALAWIN`
 - GitHub repository: https://github.com/mhamadkors2-afk/HALAWIN
 
 ## Status
