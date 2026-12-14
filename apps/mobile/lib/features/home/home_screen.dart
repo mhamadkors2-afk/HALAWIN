@@ -7,6 +7,7 @@ import 'wheel_screen.dart';
 import 'wallet_conversion_screen.dart';
 import 'referrals_screen.dart';
 import 'subscriptions_screen.dart';
+import 'audio_hub_screen.dart';
 
 class HalawinPalette {
   static const Color plum = Color(0xFF7548E8);
@@ -146,6 +147,13 @@ class _HomeScreenState extends State<HomeScreen> {
     ));
   }
 
+  Future<void> _openAudioHub() async {
+    if (widget.authService == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => AudioHubScreen(auth: widget.authService!),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
@@ -265,8 +273,8 @@ class _HomeScreenState extends State<HomeScreen> {
             _largeFeature(Icons.emoji_events_rounded, 'المسابقات', 'لا توجد مسابقات منشورة حالياً.', 'قريباً'),
           _featureActionCard(Icons.casino_rounded, 'عجلة الجوائز', 'احتمالات معلنة وجوائز متعددة مع نتيجة يحددها الخادم.', 'افتح العجلة', _openWheel),
           _featureActionCard(Icons.workspace_premium_rounded, 'اشتراكات HALAWIN', 'باقات ومزايا إضافية تُشترى بالتوكنز الداخلية.', 'استعرض الباقات', _openSubscriptions),
-          _largeFeature(Icons.radio_rounded, 'الراديو', 'برامج صوتية وجدول بث من إدارة المنصة.', 'غير مفعّل'),
-          _largeFeature(Icons.graphic_eq_rounded, 'الغرفة المباشرة', 'غرفة رسمية؛ النشر الصوتي للإدارة فقط في مرحلة الإطلاق.', 'مغلقة'),
+          _featureActionCard(Icons.radio_rounded, 'الراديو', 'استمع إلى القنوات والبرامج الصوتية المنشورة.', 'فتح الراديو', _openAudioHub),
+          _featureActionCard(Icons.graphic_eq_rounded, 'الغرفة المباشرة', 'استمع إلى بث الغرفة الرسمية عند بدء البث.', 'فتح الغرفة', _openAudioHub),
           if (_overview['tasks'] is List && (_overview['tasks'] as List).isNotEmpty)
             ...(_overview['tasks'] as List).whereType<Map>().map((item) =>
               _largeFeature(Icons.task_alt_rounded, item['title']?.toString() ?? 'مهمة',
@@ -479,13 +487,17 @@ class _HomeScreenState extends State<HomeScreen> {
       childAspectRatio: 1.8,
       children: features.map((item) => Card(
         color: Theme.of(context).colorScheme.surface,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            Icon(item.$1, color: HalawinPalette.plum, size: 26),
-            const SizedBox(width: 9),
-            Expanded(child: Text(item.$2, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
-          ]),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: item.$2 == 'الراديو' || item.$2 == 'الغرفة المباشرة' ? _openAudioHub : null,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(children: [
+              Icon(item.$1, color: HalawinPalette.teal, size: 26),
+              const SizedBox(width: 9),
+              Expanded(child: Text(item.$2, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+            ]),
+          ),
         ),
       )).toList(),
     );
