@@ -350,7 +350,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
        WHERE ($1::text IS NOT NULL AND u.phone_e164=$1)
           OR u.phone_e164 LIKE $2
        ORDER BY u.created_at DESC LIMIT 20`,
-      [phone, `%${query.replace(/[^0-9]/g,'')}%`],
+      [phone, `%${(phone ? phone.slice(4) : query.replace(/[^0-9]/g,'').replace(/^0/,'9'))}%`],
     );
     return c.json({ users:result.rows });
   });
