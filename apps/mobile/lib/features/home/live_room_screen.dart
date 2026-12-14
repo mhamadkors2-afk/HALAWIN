@@ -599,6 +599,45 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   const SizedBox(width: 8),
                   _roomShortcut(Icons.auto_awesome_rounded, 'ملصق تفاعلي', _openStickerPicker),
                 ]),
+                if (live && allowReactions && _reactions.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(17),
+                      border: Border.all(color: const Color(0xFF21D4C2).withValues(alpha: .28)),
+                      boxShadow: [BoxShadow(color: const Color(0xFF21D4C2).withValues(alpha: .07), blurRadius: 12, offset: const Offset(0, 3))],
+                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        const Icon(Icons.auto_awesome_rounded, color: Color(0xFF21D4C2), size: 18),
+                        const SizedBox(width: 7),
+                        const Text('تفاعلات مباشرة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                        const Spacer(),
+                        Text('${_reactions.length}', style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurfaceVariant)),
+                      ]),
+                      const SizedBox(height: 9),
+                      Wrap(
+                        spacing: 7, runSpacing: 7,
+                        children: _reactions.take(8).map((reaction) => Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF21D4C2).withValues(alpha: .09),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: const Color(0xFF21D4C2).withValues(alpha: .22)),
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(_stickerIcon(reaction['reaction_code']?.toString()), size: 15, color: const Color(0xFF168F84)),
+                            const SizedBox(width: 5),
+                            Text('${reaction['display_name'] ?? 'عضو'} • ${_stickerLabel(reaction['reaction_code']?.toString())}',
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+                          ]),
+                        )).toList(),
+                      ),
+                    ]),
+                  ),
+                ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   Container(
@@ -866,6 +905,28 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           : null,
     );
   }
+
+  IconData _stickerIcon(String? code) => switch (code) {
+    'like' => Icons.thumb_up_alt_rounded,
+    'laugh' => Icons.sentiment_very_satisfied_rounded,
+    'cry' => Icons.sentiment_dissatisfied_rounded,
+    'happy' => Icons.mood_rounded,
+    'angry' => Icons.sentiment_very_dissatisfied_rounded,
+    'heart' => Icons.favorite_rounded,
+    'clap' => Icons.waving_hand_rounded,
+    _ => Icons.auto_awesome_rounded,
+  };
+
+  String _stickerLabel(String? code) => switch (code) {
+    'like' => 'إعجاب',
+    'laugh' => 'ضاحك',
+    'cry' => 'يبكي',
+    'happy' => 'سعيد',
+    'angry' => 'غاضب',
+    'heart' => 'قلب',
+    'clap' => 'تصفيق',
+    _ => 'تفاعل',
+  };
 
   IconData _giftIcon(String? key) {
     switch ((key ?? '').toLowerCase().replaceFirst('gift_', '')) {
