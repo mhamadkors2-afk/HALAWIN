@@ -158,7 +158,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
         durationDays: int.tryParse(_planDuration.text) ?? 30,
         tokenPrice: int.tryParse(_planPrice.text) ?? 0,
         freeSpins: int.tryParse(_planSpins.text) ?? 0,
-        benefits: _planBenefits.text.split('\\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(30).toList(),
+        benefits: _planBenefits.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(30).toList(),
         isActive: _planActive,
         badgeKey: _planBadgeKey.text.trim().isEmpty ? 'member' : _planBadgeKey.text.trim(),
         badgeColor: _planBadgeColor.text.trim(),
@@ -191,7 +191,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
       _planBadgeColor.text = plan['badge_color']?.toString() ?? '#7548E8';
       _planDiscount.text = plan['discount_percent']?.toString() ?? '0';
       final benefits = plan['benefits'];
-      _planBenefits.text = benefits is List ? benefits.map((e) => e.toString()).join('\\n') : '';
+      _planBenefits.text = benefits is List ? benefits.map((e) => e.toString()).join('\n') : '';
       _planCommentStyle = plan['comment_style']?.toString() ?? 'standard';
       _planActive = plan['is_active'] == true;
     });
