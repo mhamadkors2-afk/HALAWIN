@@ -62,6 +62,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> with SingleTicker
     final id = product['id'].toString();
     final quantity = _quantities[id] ?? 1;
     final unit = int.tryParse(product['token_price']?.toString() ?? '') ?? 0;
+    final discount = int.tryParse(product['discount_percent']?.toString() ?? '') ?? 0;
     final total = unit * quantity;
     final ok = await showDialog<bool>(
       context: context,
@@ -137,6 +138,8 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> with SingleTicker
               final id = product['id'].toString();
               final quantity = _quantities[id] ?? 1;
               final price = int.tryParse(product['token_price']?.toString() ?? '') ?? 0;
+              final listPrice = int.tryParse(product['list_token_price']?.toString() ?? '') ?? price;
+              final discount = int.tryParse(product['discount_percent']?.toString() ?? '') ?? 0;
               final stock = product['stock_total'] == null ? 'متوفر' : 'المتاح: ${product['stock_remaining']}';
               final image = product['image_url']?.toString();
               return Card(
@@ -154,7 +157,20 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> with SingleTicker
                       if ((product['description']?.toString() ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5), child: Text(product['description'].toString())),
                       const SizedBox(height: 8),
                       Row(children: [
+                        if (discount > 0) ...[
+                          Text('$listPrice', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            decoration: TextDecoration.lineThrough, fontSize: 12)),
+                          const SizedBox(width: 6),
+                        ],
                         Text('$price توكنز', style: const TextStyle(color: Color(0xFF7548E8), fontWeight: FontWeight.w900)),
+                        if (discount > 0) ...[
+                          const SizedBox(width: 7),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(color: const Color(0x1AFFB547), borderRadius: BorderRadius.circular(20)),
+                            child: Text('خصم $discount%', style: const TextStyle(color: Color(0xFFB87913), fontSize: 10, fontWeight: FontWeight.w900)),
+                          ),
+                        ],
                         const Spacer(),
                         Text(stock, style: Theme.of(context).textTheme.bodySmall),
                       ]),
