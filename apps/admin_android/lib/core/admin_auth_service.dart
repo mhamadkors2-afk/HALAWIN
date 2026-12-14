@@ -10,20 +10,26 @@ class AdminAuthService {
   static const _storage = FlutterSecureStorage();
 
   final Dio _auth = Dio(BaseOptions(
-    baseUrl: authBaseUrl,
+    baseUrl: '$authBaseUrl/',
     connectTimeout: const Duration(seconds: 15),
     receiveTimeout: const Duration(seconds: 20),
     headers: {
       'Content-Type': 'application/json',
       'apikey': _publishableKey,
     },
-  ));
+  ))..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+    options.path = options.path.replaceFirst(RegExp(r'^/+'), '');
+    handler.next(options);
+  }));
   final Dio _api = Dio(BaseOptions(
-    baseUrl: apiBaseUrl,
+    baseUrl: '$apiBaseUrl/',
     connectTimeout: const Duration(seconds: 15),
     receiveTimeout: const Duration(seconds: 25),
     headers: {'Content-Type': 'application/json'},
-  ));
+  ))..interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+    options.path = options.path.replaceFirst(RegExp(r'^/+'), '');
+    handler.next(options);
+  }));
 
   String? _jwt;
   String? _refreshToken;
@@ -96,7 +102,7 @@ class AdminAuthService {
         throw Exception('تعذر تفعيل المالك: ${code ?? 'conflict'}');
       }
     } else if (bootstrap.statusCode == null || bootstrap.statusCode! >= 400) {
-      throw Exception('تعذر الاتصال بخدمة تفعيل المالك.');
+      throw Exception('تعذر تفعيل المالك عبر Supabase (HTTP ${bootstrap.statusCode ?? 'بدون استجابة'}).');
     }
     await verifyAdmin();
   }
