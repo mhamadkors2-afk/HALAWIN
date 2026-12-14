@@ -495,6 +495,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     const actor=await adminId(c,jwks,issuer);
     if(!actor)return c.json({error:'unauthorized'},401);
     if(!await can(pool,actor,'subscriptions.manage'))return c.json({error:'forbidden'},403);
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
     const body=await c.req.json().catch(()=>null) as any;
     const days=Number(body?.durationDays),price=Number(body?.tokenPrice),spins=Number(body?.freeSpins??0);
     const benefits=Array.isArray(body?.benefits)?body.benefits:[];
