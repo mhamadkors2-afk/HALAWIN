@@ -135,6 +135,18 @@ class NeonAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> convertWalletToTokens({
+    required String amountSyp,
+    required String idempotencyKey,
+  }) async {
+    await initialize();
+    final response = await _apiDio!.post('/api/v1/economy/wallet/convert', data: {
+      'amountSyp': amountSyp,
+      'idempotencyKey': idempotencyKey,
+    }, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<List<Map<String, dynamic>>> getTopupOrders() async {
     await initialize();
     final response = await _apiDio!.get('/api/v1/economy/topups', options: _authOptions);
