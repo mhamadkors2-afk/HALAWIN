@@ -58,7 +58,7 @@ app.get('/api/v1/public/overview', async (c) => {
   try {
     const [room, radio, contests, quizzes, tasks, gifts] = await Promise.all([
       pool.query(
-        `SELECT code, title, description, status, admin_only_publish,
+        `SELECT code, title, description, status, admin_only_publish, stream_url,
                 allow_comments, allow_reactions, allow_gifts, scheduled_at
          FROM public.live_rooms WHERE code = 'main' LIMIT 1`,
       ),
