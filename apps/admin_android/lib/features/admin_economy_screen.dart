@@ -48,6 +48,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
   final _wheelCost = TextEditingController(text: '0');
   final _dailySpins = TextEditingController(text: '0');
   bool _wheelEnabled = false;
+  int _wheelReferenceSpins = 1000;
   String? _versionId;
 
   @override
@@ -585,6 +586,18 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
       ),
       const SizedBox(height: 10),
       const Divider(height: 24),
+       DropdownButtonFormField<int>(
+         initialValue: _wheelReferenceSpins,
+         decoration: const InputDecoration(labelText: 'عدد اللفات المرجعي لحساب الظهور المتوقع'),
+         items: const [
+           DropdownMenuItem(value: 100, child: Text('100 لفة')),
+           DropdownMenuItem(value: 1000, child: Text('1,000 لفة')),
+           DropdownMenuItem(value: 10000, child: Text('10,000 لفة')),
+           DropdownMenuItem(value: 100000, child: Text('100,000 لفة')),
+         ],
+         onChanged: _busy ? null : (value) => setState(() => _wheelReferenceSpins = value ?? 1000),
+       ),
+       const SizedBox(height: 8),
        Row(children: [
          const Expanded(child: Text('خانات الجوائز والاحتمالات', style: TextStyle(fontWeight: FontWeight.w900))),
          TextButton.icon(onPressed: _busy ? null : () => _editWheelSegment(), icon: const Icon(Icons.add_rounded), label: const Text('إضافة خانة')),
@@ -595,12 +608,12 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
          final title = (segment['label'] ?? '').toString();
          final code = (segment['code'] ?? '').toString();
          final type = (segment['prizeType'] ?? segment['prize_type'] ?? '').toString();
-         final expected = (bps / 10000 * 1000).round();
+         final expected = (bps / 10000 * _wheelReferenceSpins).round();
          return Card(
            margin: const EdgeInsets.only(top: 7),
            child: ListTile(
              title: Text(title.isEmpty ? code : title, style: const TextStyle(fontWeight: FontWeight.w800)),
-             subtitle: Text('${(bps / 100).toStringAsFixed(2)}% • تقريباً $expected مرة من كل 1000 لفة • $type'),
+             subtitle: Text('${(bps / 100).toStringAsFixed(2)}% • تقريباً $expected مرة من كل $_wheelReferenceSpins لفة • $type'),
              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                IconButton(onPressed: _busy ? null : () => _editWheelSegment(segment), icon: const Icon(Icons.edit_outlined)),
                IconButton(onPressed: _busy ? null : () => setState(() => _wheelSegments.removeWhere((row) => row['code']?.toString() == code)), icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent)),
