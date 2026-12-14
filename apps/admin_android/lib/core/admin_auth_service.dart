@@ -167,6 +167,35 @@ class AdminAuthService {
     }
   }
 
+  Future<List<Map<String, dynamic>>> getRadioPrograms() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/radio/programs', options: _authOptions);
+    final rows = (response.data as Map)['programs'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> createRadioProgram({
+    required String channelId,
+    required String title,
+    required String hostName,
+    required String description,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    required bool isPublished,
+  }) async {
+    await initialize();
+    await _api.post('/api/v1/admin/radio/programs', data: {
+      'channelId': channelId,
+      'title': title,
+      'hostName': hostName,
+      'description': description,
+      'startsAt': startsAt.toUtc().toIso8601String(),
+      'endsAt': endsAt.toUtc().toIso8601String(),
+      'isPublished': isPublished,
+    }, options: _authOptions);
+  }
+
   Future<void> signOut() async {
     _cookie = null;
     _jwt = null;
