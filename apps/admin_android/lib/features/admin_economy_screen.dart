@@ -432,6 +432,70 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
     }),
   ]);
 
+  Widget _membershipDesignPreview() {
+    final theme = Theme.of(context);
+    final profileColors = switch (_planProfileFrame) {
+      'royal' => const [Color(0xFFFFD978), Color(0xFF9B6B22), Color(0xFFFFE7A8)],
+      'aurora' => const [Color(0xFF21D4C2), Color(0xFF7548E8), Color(0xFFB7A1FF)],
+      'gold' => const [Color(0xFFFFE6A0), Color(0xFFB57A20), Color(0xFFFFD36B)],
+      'none' => [theme.colorScheme.outlineVariant, theme.colorScheme.outlineVariant],
+      _ => const [Color(0xFFC9A7FF), Color(0xFF7548E8), Color(0xFF4A2B9A)],
+    };
+    final commentColor = switch (_planCommentFrame) {
+      'royal' => const Color(0xFFFFB547),
+      'crystal' => const Color(0xFF21D4C2),
+      'neon' => const Color(0xFF9A75FF),
+      'ornate' => const Color(0xFFD8A64E),
+      _ => theme.colorScheme.outlineVariant,
+    };
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: .35),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(children: [
+        Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 66, height: 66, padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(colors: profileColors),
+              boxShadow: [BoxShadow(color: profileColors.last.withValues(alpha: .28), blurRadius: 13, spreadRadius: 1)],
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(shape: BoxShape.circle, color: theme.colorScheme.surface),
+              child: CircleAvatar(backgroundColor: const Color(0xFF292342), child: const Icon(Icons.person_rounded, color: Colors.white)),
+            ),
+          ),
+          const SizedBox(height: 5),
+          const Text('إطار الصورة', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+        ]),
+        const SizedBox(width: 14),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: [commentColor.withValues(alpha: .22), theme.colorScheme.surface]),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: commentColor.withValues(alpha: .85), width: 1.5),
+              boxShadow: [BoxShadow(color: commentColor.withValues(alpha: .20), blurRadius: 12, offset: const Offset(0, 4))],
+            ),
+            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('عضو HALAWIN', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11)),
+              SizedBox(height: 4),
+              Text('هذا مثال لشكل التعليق داخل الغرفة الصوتية.', style: TextStyle(fontSize: 10, height: 1.35)),
+            ]),
+          ),
+          const SizedBox(height: 5),
+          const Text('إطار مربع التعليق', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+        ])),
+      ]),
+    );
+  }
+
   Widget _subscriptionsTab() => ListView(padding: const EdgeInsets.all(14), children: [
     Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(_editingPlanId == null ? 'إنشاء باقة جديدة' : 'تعديل الباقة المحددة', style: const TextStyle(fontWeight: FontWeight.w900)),
@@ -480,6 +544,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
         ],
         onChanged: _busy ? null : (v) => setState(() => _planCommentFrame = v ?? 'standard'),
       ),
+      _membershipDesignPreview(),
       TextField(controller: _planBenefits, minLines: 2, maxLines: 5,
         decoration: const InputDecoration(labelText: 'المزايا (ميزة في كل سطر)')),
       SwitchListTile(contentPadding: EdgeInsets.zero, value: _planActive, onChanged: _busy ? null : (v) => setState(() => _planActive = v), title: const Text('نشر الباقة')),
