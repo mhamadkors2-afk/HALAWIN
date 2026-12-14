@@ -1,12 +1,12 @@
 import 'dart:math' as math;
 import 'dart:math';
 import 'package:flutter/material.dart';
-import '../../core/auth/neon_auth_service.dart';
+import '../../core/auth/supabase_auth_service.dart';
 import 'topup_screen.dart';
 
 class WheelScreen extends StatefulWidget {
   const WheelScreen({super.key, required this.authService, required this.onBalancesChanged});
-  final NeonAuthService authService;
+  final SupabaseAuthService authService;
   final VoidCallback onBalancesChanged;
   @override
   State<WheelScreen> createState() => _WheelScreenState();
