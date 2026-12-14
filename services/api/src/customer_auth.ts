@@ -159,6 +159,11 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
         'INSERT INTO public.app_users(phone_e164,password_salt,password_hash) VALUES($1,$2,$3) RETURNING id',
         [phone, credentials.salt, credentials.hash],
       );
+      await pool.query(
+        `INSERT INTO public.audit_logs(actor_customer_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'customer.registered','app_user',$1,$2::jsonb)`,
+        [result.rows[0].id,JSON.stringify({phone})],
+      );
       const session = await issueSession(pool, result.rows[0].id);
       return c.json({ token: session.token, expiresAt: session.expiresAt,
         user: { id: result.rows[0].id, phone, profileCompleted: false } }, 201);
@@ -287,6 +292,11 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
         (body?.note !== undefined && (typeof body.note !== 'string' || body.note.length > 500))) {
       return c.json({ error: 'validation_error' }, 400);
     }
+    const profile = await pool.query(
+      'SELECT profile_completed FROM public.app_users WHERE id=$1::uuid',
+      [userId],
+    );
+    if (profile.rows[0]?.profile_completed !== true) return c.json({ error:'profile_incomplete' },403);
     const settings = await pool.query('SELECT price_syp_per_token,enabled FROM public.token_topup_settings WHERE id=1');
     const rawPrice = settings.rows[0]?.price_syp_per_token;
     if (!settings.rows[0]?.enabled || rawPrice === null || rawPrice === undefined) {
@@ -385,6 +395,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
         (body?.note !== undefined && (typeof body.note !== 'string' || body.note.length > 500))) {
       return c.json({ error: 'validation_error' }, 400);
     }
+    if (!/^[0-9a-f-]{36}$/i.test(c.req.param('id'))) return c.json({ error:'validation_error' },400);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
