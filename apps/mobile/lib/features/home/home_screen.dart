@@ -6,6 +6,7 @@ import 'topup_screen.dart';
 import 'wheel_screen.dart';
 import 'wallet_conversion_screen.dart';
 import 'referrals_screen.dart';
+import 'subscriptions_screen.dart';
 
 class HalawinPalette {
   static const Color plum = Color(0xFF7548E8);
@@ -133,6 +134,16 @@ class _HomeScreenState extends State<HomeScreen> {
     ));
   }
 
+  Future<void> _openSubscriptions() async {
+    if (widget.authService == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => SubscriptionsScreen(
+        authService: widget.authService!,
+        onBalancesChanged: _loadAccount,
+      ),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
@@ -239,6 +250,7 @@ class _HomeScreenState extends State<HomeScreen> {
           else
             _largeFeature(Icons.emoji_events_rounded, 'المسابقات', 'لا توجد مسابقات منشورة حالياً.', 'قريباً'),
           _featureActionCard(Icons.casino_rounded, 'عجلة الجوائز', 'احتمالات معلنة وجوائز متعددة مع نتيجة يحددها الخادم.', 'افتح العجلة', _openWheel),
+          _featureActionCard(Icons.workspace_premium_rounded, 'اشتراكات HALAWIN', 'باقات ومزايا إضافية تُشترى بالتوكنز الداخلية.', 'استعرض الباقات', _openSubscriptions),
           _largeFeature(Icons.radio_rounded, 'الراديو', 'برامج صوتية وجدول بث من إدارة المنصة.', 'غير مفعّل'),
           _largeFeature(Icons.graphic_eq_rounded, 'الغرفة المباشرة', 'غرفة رسمية؛ النشر الصوتي للإدارة فقط في مرحلة الإطلاق.', 'مغلقة'),
           if (_overview['tasks'] is List && (_overview['tasks'] as List).isNotEmpty)
