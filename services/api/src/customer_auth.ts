@@ -305,6 +305,221 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     } finally { client.release(); }
   });
 
+  routes.get('/api/v1/subscriptions',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const [plans,current]=await Promise.all([
+      pool.query(
+        `SELECT id,code,title,description,duration_days,token_price::text,free_spins,benefits
+         FROM public.subscription_plans WHERE is_active=true
+           AND (starts_at IS NULL OR starts_at<=now()) AND (ends_at IS NULL OR ends_at>now())
+         ORDER BY token_price,duration_days`,
+      ),
+      pool.query(
+        `SELECT s.id,s.plan_code_snapshot,s.plan_title_snapshot,s.starts_at,s.ends_at,s.token_cost::text,
+                p.benefits,p.free_spins
+         FROM public.user_subscriptions s JOIN public.subscription_plans p ON p.id=s.plan_id
+         WHERE s.user_id=$1::uuid AND s.status='active' AND s.ends_at>now()
+         ORDER BY s.ends_at DESC LIMIT 1`,
+        [userId],
+      ),
+    ]);
+    return c.json({plans:plans.rows,current:current.rows[0]??null});
+  });
+
+  routes.post('/api/v1/subscriptions/subscribe',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const body=await c.req.json().catch(()=>null) as {planCode?:unknown;idempotencyKey?:unknown}|null;
+    const planCode=typeof body?.planCode==='string'?body.planCode.trim():'';
+    const key=typeof body?.idempotencyKey==='string'?body.idempotencyKey.trim():'';
+    if(!/^[a-z0-9_-]{2,60}$/.test(planCode)||key.length<8||key.length>160)return c.json({error:'validation_error'},400);
+    const replay=await pool.query(
+      `SELECT st.subscription_id,s.plan_code_snapshot,s.plan_title_snapshot,s.starts_at,s.ends_at,st.token_amount::text
+       FROM public.subscription_transactions st JOIN public.user_subscriptions s ON s.id=st.subscription_id
+       WHERE st.user_id=$1::uuid AND st.idempotency_key=$2 LIMIT 1`,
+      [userId,key],
+    );
+    if(replay.rowCount===1)return c.json({success:true,subscription:replay.rows[0],replayed:true});
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const account=await client.query('SELECT profile_completed,status FROM public.app_users WHERE id=$1::uuid FOR UPDATE',[userId]);
+      if(account.rows[0]?.status!=='active'||account.rows[0]?.profile_completed!==true){
+        await client.query('ROLLBACK');return c.json({error:'account_restricted'},403);
+      }
+      const planResult=await client.query(
+        `SELECT * FROM public.subscription_plans WHERE code=$1 AND is_active=true
+         AND (starts_at IS NULL OR starts_at<=now()) AND (ends_at IS NULL OR ends_at>now()) FOR UPDATE`,
+        [planCode],
+      );
+      if(planResult.rowCount!==1){await client.query('ROLLBACK');return c.json({error:'subscription_plan_unavailable'},404);}
+      const plan=planResult.rows[0];
+      const active=await client.query(
+        `SELECT id,ends_at FROM public.user_subscriptions WHERE user_id=$1::uuid AND status='active' FOR UPDATE`,
+        [userId],
+      );
+      if(active.rows.length>0&&new Date(active.rows[0].ends_at).getTime()>Date.now()){
+        await client.query('ROLLBACK');return c.json({error:'subscription_already_active',endsAt:active.rows[0].ends_at},409);
+      }
+      if(active.rows.length>0){
+        await client.query(`UPDATE public.user_subscriptions SET status='expired',updated_at=now() WHERE id=$1::uuid`,[active.rows[0].id]);
+      }
+      const price=BigInt(String(plan.token_price));
+      let ledgerId:string|null=null;
+      if(price>0n){
+        await client.query(
+          `INSERT INTO public.ledger_accounts(owner_user_id,unit_code,account_kind)
+           VALUES($1::uuid,'TOKENS','user')
+           ON CONFLICT(owner_user_id,unit_code) WHERE owner_user_id IS NOT NULL DO NOTHING`,[userId],
+        );
+        const userAccount=await client.query(
+          `SELECT a.id,b.balance::text AS balance FROM public.ledger_accounts a
+           JOIN public.ledger_account_balances b ON b.account_id=a.id
+           WHERE a.owner_user_id=$1::uuid AND a.unit_code='TOKENS' AND a.account_kind='user'
+           FOR UPDATE OF a`,[userId],
+        );
+        const reserve=await client.query(
+          `SELECT id FROM public.ledger_accounts WHERE unit_code='TOKENS' AND account_kind='system'
+           AND account_code='platform_reserve' FOR UPDATE`,
+        );
+        if(!userAccount.rows[0]||!reserve.rows[0])throw new Error('subscription_ledger_accounts_missing');
+        if(BigInt(userAccount.rows[0].balance??'0')<price){
+          await client.query('ROLLBACK');return c.json({error:'insufficient_tokens',requiredTokens:price.toString()},409);
+        }
+        const tx=await client.query(
+          `INSERT INTO public.ledger_transactions
+           (unit_code,transaction_type,source_type,source_id,idempotency_key,status,actor_customer_user_id,metadata)
+           VALUES('TOKENS','subscription_purchase','subscription',$1,$2,'draft',$3::uuid,$4::jsonb) RETURNING id`,
+          [userId,`subscription:${userId}:${key}`,userId,JSON.stringify({planCode,tokenPrice:price.toString()})],
+        );
+        await client.query(
+          `INSERT INTO public.ledger_entries(transaction_id,account_id,unit_code,side,amount)
+           VALUES($1::uuid,$2::uuid,'TOKENS','debit',$4::bigint),($1::uuid,$3::uuid,'TOKENS','credit',$4::bigint)`,
+          [tx.rows[0].id,userAccount.rows[0].id,reserve.rows[0].id,price.toString()],
+        );
+        await client.query("UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",[tx.rows[0].id]);
+        ledgerId=tx.rows[0].id as string;
+      }
+      const subscription=await client.query(
+        `INSERT INTO public.user_subscriptions
+         (user_id,plan_id,plan_code_snapshot,plan_title_snapshot,token_cost,starts_at,ends_at)
+         VALUES($1::uuid,$2::uuid,$3,$4,$5::bigint,now(),now()+($6::int*interval '1 day'))
+         RETURNING id,plan_code_snapshot,plan_title_snapshot,token_cost::text,starts_at,ends_at`,
+        [userId,plan.id,plan.code,plan.title,price.toString(),Number(plan.duration_days)],
+      );
+      const subscriptionId=subscription.rows[0].id as string;
+      let firstSpinId:string|null=null;
+      for(let index=1;index<=Number(plan.free_spins);index++){
+        const grant=await client.query(
+          `INSERT INTO public.user_free_spins(user_id,source_type,source_id)
+           VALUES($1::uuid,'subscription',$2) RETURNING id`,
+          [userId,`${subscriptionId}:${index}`],
+        );
+        if(index===1)firstSpinId=grant.rows[0].id as string;
+      }
+      await client.query(
+        `INSERT INTO public.subscription_transactions(subscription_id,user_id,token_amount,ledger_transaction_id,idempotency_key,status)
+         VALUES($1::uuid,$2::uuid,$3::bigint,$4::uuid,$5,'posted')`,
+        [subscriptionId,userId,price.toString(),ledgerId,key],
+      );
+      await client.query(
+        `INSERT INTO public.audit_logs(actor_customer_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'subscription.purchased','user_subscription',$2,$3::jsonb)`,
+        [userId,subscriptionId,JSON.stringify({planCode,tokenPrice:price.toString(),freeSpins:plan.free_spins})],
+      );
+      await client.query('COMMIT');
+      return c.json({success:true,subscription:subscription.rows[0],freeSpinsGranted:Number(plan.free_spins)});
+    }catch(error){
+      await client.query('ROLLBACK').catch(()=>undefined);
+      if((error as {code?:string})?.code==='23505'){
+        const previous=await pool.query(
+          `SELECT st.subscription_id,s.plan_code_snapshot,s.plan_title_snapshot,s.starts_at,s.ends_at,st.token_amount::text
+           FROM public.subscription_transactions st JOIN public.user_subscriptions s ON s.id=st.subscription_id
+           WHERE st.user_id=$1::uuid AND st.idempotency_key=$2 LIMIT 1`,[userId,key],
+        );
+        if(previous.rowCount===1)return c.json({success:true,subscription:previous.rows[0],replayed:true});
+      }
+      console.error('Subscription purchase failed',error);
+      return c.json({error:'subscription_purchase_failed'},500);
+    }finally{client.release();}
+  });
+
+  routes.get('/api/v1/admin/subscriptions/plans',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'subscriptions.manage'))return c.json({error:'forbidden'},403);
+    const result=await pool.query('SELECT * FROM public.subscription_plans ORDER BY created_at DESC LIMIT 200');
+    return c.json({plans:result.rows});
+  });
+
+  routes.post('/api/v1/admin/subscriptions/plans',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'subscriptions.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const code=typeof body?.code==='string'?body.code.trim():'';
+    const title=typeof body?.title==='string'?body.title.trim():'';
+    const days=Number(body?.durationDays),price=Number(body?.tokenPrice),spins=Number(body?.freeSpins??0);
+    const benefits=Array.isArray(body?.benefits)?body.benefits:[];
+    if(!/^[a-z0-9_-]{2,60}$/.test(code)||!title||title.length>120||
+       !Number.isInteger(days)||days<1||days>3650||!Number.isSafeInteger(price)||price<0||
+       !Number.isInteger(spins)||spins<0||spins>100||benefits.length>30||
+       benefits.some((v:any)=>typeof v!=='string'||v.length>180)||
+       typeof body?.isActive!=='boolean')return c.json({error:'validation_error'},400);
+    try{
+      const result=await pool.query(
+        `INSERT INTO public.subscription_plans(code,title,description,duration_days,token_price,free_spins,benefits,is_active,created_by,updated_by)
+         VALUES($1,$2,$3,$4,$5::bigint,$6,$7::jsonb,$8,$9::uuid,$9::uuid) RETURNING *`,
+        [code,title,typeof body.description==='string'?body.description:null,days,String(price),spins,JSON.stringify(benefits),body.isActive,actor],
+      );
+      await pool.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'subscription.plan_created','subscription_plan',$2,$3::jsonb)`,
+        [actor,result.rows[0].id,JSON.stringify({code,title,days,price,spins})],
+      );
+      return c.json({plan:result.rows[0]},201);
+    }catch(error){
+      if((error as {code?:string})?.code==='23505')return c.json({error:'subscription_plan_code_exists'},409);
+      console.error('Subscription plan creation failed',error);
+      return c.json({error:'subscription_plan_create_failed'},500);
+    }
+  });
+
+  routes.put('/api/v1/admin/subscriptions/plans/:id',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'subscriptions.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const days=Number(body?.durationDays),price=Number(body?.tokenPrice),spins=Number(body?.freeSpins??0);
+    const benefits=Array.isArray(body?.benefits)?body.benefits:[];
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id'))||typeof body?.title!=='string'||!body.title.trim()||
+       !Number.isInteger(days)||days<1||days>3650||!Number.isSafeInteger(price)||price<0||
+       !Number.isInteger(spins)||spins<0||spins>100||benefits.length>30||
+       benefits.some((v:any)=>typeof v!=='string'||v.length>180)||typeof body?.isActive!=='boolean'){
+      return c.json({error:'validation_error'},400);
+    }
+    const result=await pool.query(
+      `UPDATE public.subscription_plans SET title=$2,description=$3,duration_days=$4,token_price=$5::bigint,
+       free_spins=$6,benefits=$7::jsonb,is_active=$8,updated_by=$9::uuid,updated_at=now()
+       WHERE id=$1::uuid RETURNING *`,
+      [c.req.param('id'),body.title.trim(),typeof body.description==='string'?body.description:null,
+       days,String(price),spins,JSON.stringify(benefits),body.isActive,actor],
+    );
+    if(result.rowCount!==1)return c.json({error:'subscription_plan_not_found'},404);
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'subscription.plan_updated','subscription_plan',$2,$3::jsonb)`,
+      [actor,result.rows[0].id,JSON.stringify({title:body.title,durationDays:days,tokenPrice:price,freeSpins:spins,isActive:body.isActive})],
+    );
+    return c.json({plan:result.rows[0]});
+  });
+
   routes.get('/api/v1/referrals/me', async (c) => {
     if (!pool) return c.json({error:'service_not_configured'},503);
     const userId=await verifyCustomer(c,pool);
