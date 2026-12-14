@@ -9,6 +9,7 @@ import 'referrals_screen.dart';
 import 'subscriptions_screen.dart';
 import 'audio_hub_screen.dart';
 import 'marketplace_screen.dart';
+import 'activities_screen.dart';
 
 class HalawinPalette {
   static const Color plum = Color(0xFF7548E8);
@@ -162,6 +163,13 @@ class _HomeScreenState extends State<HomeScreen> {
     ));
   }
 
+  Future<void> _openActivities() async {
+    if (widget.authService == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ActivitiesScreen(auth: widget.authService!, onBalancesChanged: _loadAccount),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
@@ -273,23 +281,13 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           _sectionTitle('اكتشف', 'مساحات هلا وين'),
           const SizedBox(height: 14),
-          if (_overview['contests'] is List && (_overview['contests'] as List).isNotEmpty)
-            ...(_overview['contests'] as List).whereType<Map>().map((item) =>
-              _largeFeature(Icons.emoji_events_rounded, item['title']?.toString() ?? 'مسابقة',
-                item['description']?.toString() ?? 'فعالية على HALAWIN', item['status']?.toString() ?? 'متاحة'))
-          else
-            _largeFeature(Icons.emoji_events_rounded, 'المسابقات', 'لا توجد مسابقات منشورة حالياً.', 'قريباً'),
+          _featureActionCard(Icons.emoji_events_rounded, 'المسابقات والاختبارات', 'شارك في المسابقات واختبر معلوماتك واحصل على نقاط المكافآت.', 'استعرض الأنشطة', _openActivities),
           _featureActionCard(Icons.casino_rounded, 'عجلة الجوائز', 'احتمالات معلنة وجوائز متعددة مع نتيجة يحددها الخادم.', 'افتح العجلة', _openWheel),
           _featureActionCard(Icons.workspace_premium_rounded, 'اشتراكات HALAWIN', 'باقات ومزايا إضافية تُشترى بالتوكنز الداخلية.', 'استعرض الباقات', _openSubscriptions),
           _featureActionCard(Icons.storefront_rounded, 'متجر HALAWIN', 'منتجات وجوائز تُطلب بالتوكنز وتُجهّز بعد مراجعة الإدارة.', 'تصفح المنتجات', _openMarketplace),
           _featureActionCard(Icons.radio_rounded, 'الراديو', 'استمع إلى القنوات والبرامج الصوتية المنشورة.', 'فتح الراديو', _openAudioHub),
           _featureActionCard(Icons.graphic_eq_rounded, 'الغرفة المباشرة', 'استمع إلى بث الغرفة الرسمية عند بدء البث.', 'فتح الغرفة', _openAudioHub),
-          if (_overview['tasks'] is List && (_overview['tasks'] as List).isNotEmpty)
-            ...(_overview['tasks'] as List).whereType<Map>().map((item) =>
-              _largeFeature(Icons.task_alt_rounded, item['title']?.toString() ?? 'مهمة',
-                item['description']?.toString() ?? 'مهمة مكافآت', '${item['reward_points'] ?? '0'} نقطة'))
-          else
-            _largeFeature(Icons.task_alt_rounded, 'المهام اليومية', 'لا توجد مهام مفعّلة حالياً.', 'قريباً'),
+          _featureActionCard(Icons.task_alt_rounded, 'المهام والمكافآت', 'تابع تقدمك واستلم النقاط عند استيفاء شروط المهام.', 'افتح المهام', _openActivities),
         ],
       );
 
@@ -481,6 +479,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _featureGrid() {
     const features = [
       (Icons.emoji_events_rounded, 'المسابقات'),
+      (Icons.quiz_rounded, 'الاختبارات'),
       (Icons.casino_rounded, 'عجلة الجوائز'),
       (Icons.radio_rounded, 'الراديو'),
       (Icons.graphic_eq_rounded, 'الغرفة المباشرة'),
@@ -499,7 +498,7 @@ class _HomeScreenState extends State<HomeScreen> {
         color: Theme.of(context).colorScheme.surface,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: item.$2 == 'الراديو' || item.$2 == 'الغرفة المباشرة' ? _openAudioHub : item.$2 == 'المتجر' ? _openMarketplace : null,
+          onTap: item.$2 == 'الراديو' || item.$2 == 'الغرفة المباشرة' ? _openAudioHub : item.$2 == 'المتجر' ? _openMarketplace : item.$2 == 'المسابقات' || item.$2 == 'الاختبارات' || item.$2 == 'المهام' ? _openActivities : null,
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(children: [
