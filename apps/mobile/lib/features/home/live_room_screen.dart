@@ -72,10 +72,13 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     try {
       final data = await widget.auth.getLiveRoom();
       if (!mounted) return;
+      final room = data['room'] is Map
+          ? Map<String, dynamic>.from(data['room'] as Map)
+          : <String, dynamic>{};
       setState(() {
         _room = room;
-        _comments = _rows(data['comments']);
-        _gifts = _rows(data['gifts']);
+        _comments = room['status'] == 'live' ? _rows(data['comments']) : <Map<String, dynamic>>[];
+        _gifts = room['status'] == 'live' ? _rows(data['gifts']) : <Map<String, dynamic>>[];
         _catalog = _rows(data['catalog']);
       });
     } catch (e) {
@@ -278,15 +281,21 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     try {
       final data = await widget.auth.getLiveRoom();
       if (!mounted) return;
+      final room = data['room'] is Map
+          ? Map<String, dynamic>.from(data['room'] as Map)
+          : <String, dynamic>{};
+      if (room['status'] != 'live') {
+        setState(() { _room = room; _comments = []; _gifts = []; });
+        return;
+      }
       final serverComments = _rows(data['comments']);
       final pending = _comments.where((item) => item['pending'] == true).toList();
       final serverBodies = serverComments.map((item) => item['body']?.toString()).whereType<String>().toSet();
       final optimistic = pending.where((item) => !serverBodies.contains(item['body']?.toString()));
       setState(() {
+        _room = room;
         _comments = [...serverComments, ...optimistic];
-        if (data['room'] is Map) {
-          _room = Map<String, dynamic>.from(data['room'] as Map);
-        }
+        _gifts = _rows(data['gifts']);
       });
     } catch (_) {
       // Background synchronization must not interrupt room interaction.
@@ -652,7 +661,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     final rawBadgeColor = comment['membership_badge_color']?.toString() ?? '#7548E8';
                     final badgeColor = Color(int.tryParse(rawBadgeColor.replaceFirst('#', 'FF'), radix: 16) ?? 0xFF7548E8);
                     final styleKey = comment['membership_comment_style']?.toString() ?? 'standard';
-                    final frameKey = comment['comment_frame_key']?.toString() ?? 'standard';
+                    final frameKey = comment['comment_frame_key']?.toString() ?? 'standard';\n                    final profileFrameKey = comment['profile_frame_key']?.toString() ?? 'none';
                     final frameColor = switch (frameKey) {
                       'royal' => const Color(0xFFFFB547),
                       'crystal' => const Color(0xFF21D4C2),
@@ -679,10 +688,23 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          CircleAvatar(
-                            radius: 17,
-                            backgroundColor: violet.withValues(alpha: .14),
-                            child: const Icon(Icons.person_rounded, color: violet, size: 18),
+                          Container(
+                            width: 40, height: 40, padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: profileFrameKey == 'none' ? null : LinearGradient(colors: switch (profileFrameKey) {
+                                'royal' => const [Color(0xFFFFD978), Color(0xFF9B6B22), Color(0xFFFFE7A8)],
+                                'aurora' => const [Color(0xFF21D4C2), Color(0xFF7548E8), Color(0xFFB7A1FF)],
+                                'gold' => const [Color(0xFFFFE6A0), Color(0xFFB57A20), Color(0xFFFFD36B)],
+                                _ => const [Color(0xFFC9A7FF), Color(0xFF7548E8), Color(0xFF4A2B9A)],
+                              }),
+                              border: profileFrameKey == 'none' ? Border.all(color: violet.withValues(alpha: .18)) : null,
+                              boxShadow: profileFrameKey == 'none' ? null : [BoxShadow(color: violet.withValues(alpha: .18), blurRadius: 8)],
+                            ),
+                            child: const CircleAvatar(
+                              backgroundColor: Color(0xFFEEE8FF),
+                              child: Icon(Icons.person_rounded, color: violet, size: 18),
+                            ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(child: Column(
