@@ -53,6 +53,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.38.5'
           cache: true
       - name: Generate Android platform files
         working-directory: apps/mobile
