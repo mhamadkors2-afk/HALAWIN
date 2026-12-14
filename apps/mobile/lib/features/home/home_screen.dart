@@ -8,6 +8,7 @@ import 'wallet_conversion_screen.dart';
 import 'referrals_screen.dart';
 import 'subscriptions_screen.dart';
 import 'audio_hub_screen.dart';
+import 'marketplace_screen.dart';
 
 class HalawinPalette {
   static const Color plum = Color(0xFF7548E8);
@@ -154,6 +155,13 @@ class _HomeScreenState extends State<HomeScreen> {
     ));
   }
 
+  Future<void> _openMarketplace() async {
+    if (widget.authService == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => MarketplaceScreen(auth: widget.authService!, onBalancesChanged: _loadAccount),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
@@ -273,6 +281,7 @@ class _HomeScreenState extends State<HomeScreen> {
             _largeFeature(Icons.emoji_events_rounded, 'المسابقات', 'لا توجد مسابقات منشورة حالياً.', 'قريباً'),
           _featureActionCard(Icons.casino_rounded, 'عجلة الجوائز', 'احتمالات معلنة وجوائز متعددة مع نتيجة يحددها الخادم.', 'افتح العجلة', _openWheel),
           _featureActionCard(Icons.workspace_premium_rounded, 'اشتراكات HALAWIN', 'باقات ومزايا إضافية تُشترى بالتوكنز الداخلية.', 'استعرض الباقات', _openSubscriptions),
+          _featureActionCard(Icons.storefront_rounded, 'متجر HALAWIN', 'منتجات وجوائز تُطلب بالتوكنز وتُجهّز بعد مراجعة الإدارة.', 'تصفح المنتجات', _openMarketplace),
           _featureActionCard(Icons.radio_rounded, 'الراديو', 'استمع إلى القنوات والبرامج الصوتية المنشورة.', 'فتح الراديو', _openAudioHub),
           _featureActionCard(Icons.graphic_eq_rounded, 'الغرفة المباشرة', 'استمع إلى بث الغرفة الرسمية عند بدء البث.', 'فتح الغرفة', _openAudioHub),
           if (_overview['tasks'] is List && (_overview['tasks'] as List).isNotEmpty)
@@ -477,6 +486,7 @@ class _HomeScreenState extends State<HomeScreen> {
       (Icons.graphic_eq_rounded, 'الغرفة المباشرة'),
       (Icons.task_alt_rounded, 'المهام'),
       (Icons.card_giftcard_rounded, 'الهدايا'),
+      (Icons.storefront_rounded, 'المتجر'),
     ];
     return GridView.count(
       crossAxisCount: 2,
@@ -489,7 +499,7 @@ class _HomeScreenState extends State<HomeScreen> {
         color: Theme.of(context).colorScheme.surface,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: item.$2 == 'الراديو' || item.$2 == 'الغرفة المباشرة' ? _openAudioHub : null,
+          onTap: item.$2 == 'الراديو' || item.$2 == 'الغرفة المباشرة' ? _openAudioHub : item.$2 == 'المتجر' ? _openMarketplace : null,
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(children: [
