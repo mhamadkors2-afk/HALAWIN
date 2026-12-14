@@ -441,13 +441,14 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
       'none' => [theme.colorScheme.outlineVariant, theme.colorScheme.outlineVariant],
       _ => const [Color(0xFFC9A7FF), Color(0xFF7548E8), Color(0xFF4A2B9A)],
     };
-    final commentColor = switch (_planCommentFrame) {
-      'royal' => const Color(0xFFFFB547),
-      'crystal' => const Color(0xFF21D4C2),
-      'neon' => const Color(0xFF9A75FF),
-      'ornate' => const Color(0xFFD8A64E),
-      _ => theme.colorScheme.outlineVariant,
+    final commentColors = switch (_planCommentFrame) {
+      'royal' => const [Color(0xFFFFF0B7), Color(0xFFB87920), Color(0xFFFFD978), Color(0xFF70451A)],
+      'crystal' => const [Color(0xFFE9FCFF), Color(0xFF79D7E8), Color(0xFFC9F4FF), Color(0xFF5C9EBC)],
+      'neon' => const [Color(0xFF39205F), Color(0xFF9A75FF), Color(0xFF4A2B83), Color(0xFF21152F)],
+      'ornate' => const [Color(0xFFFFF1C9), Color(0xFFD8A64E), Color(0xFFFFE6A0), Color(0xFF9B6B22)],
+      _ => [theme.colorScheme.outlineVariant, theme.colorScheme.surface, theme.colorScheme.surface],
     };
+    final commentColor = commentColors[1];
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(12),
@@ -461,8 +462,12 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
             width: 66, height: 66, padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: LinearGradient(colors: profileColors),
-              boxShadow: [BoxShadow(color: profileColors.last.withValues(alpha: .28), blurRadius: 13, spreadRadius: 1)],
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: profileColors),
+              border: Border.all(color: Colors.white.withValues(alpha: .82), width: 1.4),
+              boxShadow: [
+                BoxShadow(color: profileColors.last.withValues(alpha: .34), blurRadius: 18, spreadRadius: 1, offset: const Offset(0, 4)),
+                BoxShadow(color: Colors.white.withValues(alpha: .34), blurRadius: 3, offset: const Offset(-1, -1)),
+              ],
             ),
             child: Container(
               padding: const EdgeInsets.all(2),
@@ -478,10 +483,14 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
           Container(
             padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [commentColor.withValues(alpha: .22), theme.colorScheme.surface]),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: commentColor.withValues(alpha: .85), width: 1.5),
-              boxShadow: [BoxShadow(color: commentColor.withValues(alpha: .20), blurRadius: 12, offset: const Offset(0, 4))],
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: commentColors),
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: commentColor.withValues(alpha: .95), width: 1.8),
+              boxShadow: [
+                BoxShadow(color: commentColor.withValues(alpha: .30), blurRadius: 19, spreadRadius: 1, offset: const Offset(0, 5)),
+                BoxShadow(color: Colors.white.withValues(alpha: .22), blurRadius: 3, offset: const Offset(-1, -1)),
+                BoxShadow(color: Colors.black.withValues(alpha: .06), blurRadius: 4, offset: const Offset(0, 2)),
+              ],
             ),
             child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('عضو HALAWIN', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11)),
