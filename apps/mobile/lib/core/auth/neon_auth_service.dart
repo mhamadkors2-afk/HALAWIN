@@ -237,6 +237,44 @@ class NeonAuthService {
     return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  Future<Map<String, dynamic>> getActivities() async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/activities', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> getQuiz(String id) async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/quizzes/$id', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> submitQuiz({required String id, required List<Map<String, dynamic>> answers}) async {
+    await initialize();
+    final response = await _apiDio!.post('/api/v1/quizzes/$id/attempt', data: {'answers': answers}, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<void> enterContest(String id) async {
+    await initialize();
+    await _apiDio!.post('/api/v1/contests/$id/enter', options: _authOptions);
+  }
+
+  Future<Map<String, dynamic>> claimTask(String id) async {
+    await initialize();
+    final response = await _apiDio!.post('/api/v1/tasks/$id/claim', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> sendLiveGift({required String giftCode, required int quantity}) async {
+    await initialize();
+    final response = await _apiDio!.post('/api/v1/live-room/gifts', data: {
+      'giftCode': giftCode,
+      'quantity': quantity,
+    }, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<void> signOut() async {
     await initialize();
     try {
