@@ -79,6 +79,25 @@ class AdminAuthService {
     return data;
   }
 
+  Future<List<Map<String, dynamic>>> getTopups() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/topups', options: _authOptions);
+    final rows = (response.data as Map)['orders'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> reviewTopup({required String orderId, required String decision}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/topups/$orderId/review',
+      data: {
+        'decision': decision,
+        'note': decision == 'approve' ? 'تم التحقق من التحويل يدوياً.' : 'لم يتم تأكيد وصول التحويل.',
+      },
+      options: _authOptions,
+    );
+  }
+
   Future<Map<String, dynamic>> getDashboard() async {
     await initialize();
     final response = await _api.get('/api/v1/admin/dashboard', options: _authOptions);
