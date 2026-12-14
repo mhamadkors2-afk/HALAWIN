@@ -142,6 +142,24 @@ class NeonAuthService {
     return rows.whereType<Map>().map((row) => Map<String,dynamic>.from(row)).toList();
   }
 
+  Future<Map<String, dynamic>> getSubscriptions() async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/subscriptions', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> subscribeToPlan({
+    required String planCode,
+    required String idempotencyKey,
+  }) async {
+    await initialize();
+    final response = await _apiDio!.post('/api/v1/subscriptions/subscribe', data: {
+      'planCode': planCode,
+      'idempotencyKey': idempotencyKey,
+    }, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<Map<String, dynamic>> getMyReferrals() async {
     await initialize();
     final response = await _apiDio!.get('/api/v1/referrals/me', options: _authOptions);
