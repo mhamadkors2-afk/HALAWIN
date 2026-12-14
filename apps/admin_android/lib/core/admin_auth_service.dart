@@ -2,11 +2,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class AdminAuthService {
-  static const authBaseUrl = 'https://ep-cool-hat-bgt0spae.neonauth.c-9.eu-central-1.aws.neon.tech/halawin/auth';
-  static const apiBaseUrl = 'https://br-cold-king-bgfpvel2-halawinapi.compute.c-9.eu-central-1.aws.neon.tech';
-  static const authOrigin = 'https://ep-cool-hat-bgt0spae.neonauth.c-9.eu-central-1.aws.neon.tech';
-  static const _cookieKey = 'halawin_admin_auth_cookie';
+  static const authBaseUrl = 'https://etiyqwwqyvhchyvdneme.supabase.co/auth/v1';
+  static const apiBaseUrl = 'https://etiyqwwqyvhchyvdneme.supabase.co/functions/v1/halawin-api';
+  static const _publishableKey = 'sb_publishable_bJHGwexwO6EQzPHy8iEZLg_LN1VA0gd';
   static const _jwtKey = 'halawin_admin_jwt';
+  static const _refreshKey = 'halawin_admin_refresh_token';
   static const _storage = FlutterSecureStorage();
 
   final Dio _auth = Dio(BaseOptions(
@@ -15,7 +15,7 @@ class AdminAuthService {
     receiveTimeout: const Duration(seconds: 20),
     headers: {
       'Content-Type': 'application/json',
-      'Origin': authOrigin,
+      'apikey': _publishableKey,
     },
   ));
   final Dio _api = Dio(BaseOptions(
@@ -25,37 +25,61 @@ class AdminAuthService {
     headers: {'Content-Type': 'application/json'},
   ));
 
-  String? _cookie;
   String? _jwt;
+  String? _refreshToken;
 
   Future<void> initialize() async {
-    _cookie ??= await _storage.read(key: _cookieKey);
     _jwt ??= await _storage.read(key: _jwtKey);
+    _refreshToken ??= await _storage.read(key: _refreshKey);
+  }
+
+  Future<void> _saveSession(dynamic data) async {
+    if (data is! Map || data['access_token'] is! String || data['refresh_token'] is! String) {
+      throw Exception('لم يستلم التطبيق جلسة Supabase صالحة.');
+    }
+    _jwt = data['access_token'] as String;
+    _refreshToken = data['refresh_token'] as String;
+    await _storage.write(key: _jwtKey, value: _jwt);
+    await _storage.write(key: _refreshKey, value: _refreshToken);
+  }
+
+  Future<void> _refreshSession() async {
+    await initialize();
+    if (_refreshToken == null || _refreshToken!.isEmpty) {
+      throw Exception('انتهت جلسة الإدارة. سجّل الدخول مجدداً.');
+    }
+    final response = await _auth.post(
+      '/token',
+      queryParameters: {'grant_type': 'refresh_token'},
+      data: {'refresh_token': _refreshToken},
+      options: Options(validateStatus: (status) => status != null && status < 500),
+    );
+    if (response.statusCode == null || response.statusCode! >= 400) {
+      await signOut();
+      throw Exception('انتهت جلسة الإدارة. سجّل الدخول مجدداً.');
+    }
+    await _saveSession(response.data);
   }
 
   Future<void> signIn({required String email, required String password}) async {
     await initialize();
     final response = await _auth.post(
-      '/sign-in/email',
-      data: {'email': email.trim(), 'password': password, 'callbackURL': authBaseUrl},
+      '/token',
+      queryParameters: {'grant_type': 'password'},
+      data: {'email': email.trim(), 'password': password},
       options: Options(validateStatus: (status) => status != null && status < 500),
     );
     if (response.statusCode == null || response.statusCode! >= 400) {
       final data = response.data;
-      final message = data is Map ? (data['message'] ?? data['error']) : null;
+      final message = data is Map ? (data['msg'] ?? data['message'] ?? data['error_description'] ?? data['error']) : null;
       throw Exception(message?.toString() ?? 'تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور.');
     }
-    final setCookies = response.headers.map['set-cookie'] ?? [];
-    if (setCookies.isNotEmpty) {
-      _cookie = setCookies.map((value) => value.split(';').first).join('; ');
-      await _storage.write(key: _cookieKey, value: _cookie);
-    }
-    await _loadJwt();
-    // The configured, verified owner may claim the first super-admin role exactly once.
+    await _saveSession(response.data);
+
     final bootstrap = await _api.post(
       '/api/v1/admin/bootstrap/claim-first-owner',
       options: Options(
-        headers: _jwt == null ? const {} : {'Authorization': 'Bearer $_jwt'},
+        headers: {'Authorization': 'Bearer $_jwt'},
         validateStatus: (status) => status != null && status < 500,
       ),
     );
@@ -64,7 +88,7 @@ class AdminAuthService {
       if (code == 'owner_identity_not_verified') {
         throw Exception('يجب تأكيد البريد الإلكتروني قبل تفعيل صلاحية المالك.');
       }
-      throw Exception('رفض الخادم تفعيل صلاحية المالك: ${code ?? 'forbidden'}');
+      throw Exception('هذا الحساب لا يملك صلاحية الإدارة: ${code ?? 'forbidden'}');
     }
     if (bootstrap.statusCode == 409) {
       final code = bootstrap.data is Map ? bootstrap.data['error']?.toString() : null;
@@ -79,56 +103,23 @@ class AdminAuthService {
 
   Future<void> signUpOwner({required String email, required String password}) async {
     await initialize();
+    if (email.trim().toLowerCase() != 'mhamadkors2@gmail.com') {
+      throw Exception('إنشاء حساب المالك الأول متاح للبريد المعتمد فقط.');
+    }
+    if (password.length < 10) {
+      throw Exception('استخدم كلمة مرور لا تقل عن 10 أحرف.');
+    }
     final response = await _auth.post(
-      '/sign-up/email',
-      data: {'email': email.trim(), 'password': password, 'name': 'HALAWIN Owner', 'callbackURL': authBaseUrl},
+      '/signup',
+      queryParameters: {'redirect_to': 'https://etiyqwwqyvhchyvdneme.supabase.co'},
+      data: {'email': email.trim(), 'password': password, 'data': {'name': 'HALAWIN Owner'}},
       options: Options(validateStatus: (status) => status != null && status < 500),
     );
     if (response.statusCode == null || response.statusCode! >= 400) {
       final data = response.data;
-      final message = data is Map ? (data['message'] ?? data['error']) : null;
+      final message = data is Map ? (data['msg'] ?? data['message'] ?? data['error_description'] ?? data['error']) : null;
       throw Exception(message?.toString() ?? 'تعذر إنشاء حساب المالك.');
     }
-    // Managed Auth is configured to send an email verification OTP on signup.
-  }
-
-  Future<void> verifyOwnerEmail({required String email, required String otp}) async {
-    await initialize();
-    final response = await _auth.post(
-      '/email-otp/verify-email',
-      data: {'email': email.trim(), 'otp': otp.trim(), 'callbackURL': authBaseUrl},
-      options: Options(validateStatus: (status) => status != null && status < 500),
-    );
-    if (response.statusCode == null || response.statusCode! >= 400) {
-      final data = response.data;
-      final message = data is Map ? (data['message'] ?? data['error']) : null;
-      throw Exception(message?.toString() ?? 'رمز التحقق غير صحيح أو منتهي الصلاحية.');
-    }
-    final setCookies = response.headers.map['set-cookie'] ?? [];
-    if (setCookies.isNotEmpty) {
-      _cookie = setCookies.map((value) => value.split(';').first).join('; ');
-      await _storage.write(key: _cookieKey, value: _cookie);
-    }
-    // OTP verification confirms the email but does not guarantee an authenticated
-    // admin session. The UI must perform a normal email/password sign-in next;
-    // signIn() obtains the session JWT, claims the first-owner role, and verifies access.
-  }
-
-  Future<void> _loadJwt() async {
-    if (_cookie == null || _cookie!.isEmpty) {
-      throw Exception('لم يستلم التطبيق جلسة مصادقة صالحة من Neon Auth.');
-    }
-    final response = await _auth.get(
-      '/token',
-      options: Options(headers: {'Cookie': _cookie}),
-    );
-    final data = response.data;
-    final token = data is Map ? (data['token'] ?? data['jwt']) : null;
-    if (token is! String || token.isEmpty) {
-      throw Exception('لم يتمكن التطبيق من استخراج رمز الجلسة الإداري.');
-    }
-    _jwt = token;
-    await _storage.write(key: _jwtKey, value: token);
   }
 
   Options get _authOptions => Options(
@@ -136,8 +127,7 @@ class AdminAuthService {
   );
 
   Future<Map<String, dynamic>> verifyAdmin() async {
-    await initialize();
-    if (_jwt == null) throw Exception('انتهت جلسة الإدارة. سجل الدخول مجدداً.');
+    await _refreshSession();
     final response = await _api.get('/api/v1/admin/me', options: _authOptions);
     final data = Map<String, dynamic>.from(response.data as Map);
     return data;
@@ -552,11 +542,16 @@ class AdminAuthService {
   }
 
   Future<void> signOut() async {
-    _cookie = null;
+    if (_jwt != null) {
+      try {
+        await _auth.post('/logout', options: Options(headers: {'Authorization': 'Bearer $_jwt'}));
+      } catch (_) { /* local sign-out still proceeds */ }
+    }
     _jwt = null;
-    await _storage.delete(key: _cookieKey);
+    _refreshToken = null;
     await _storage.delete(key: _jwtKey);
+    await _storage.delete(key: _refreshKey);
   }
 
-  bool get hasSession => _jwt != null;
+  bool get hasSession => _jwt != null && _refreshToken != null;
 }
