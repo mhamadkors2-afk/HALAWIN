@@ -1969,5 +1969,387 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     return c.json({ program: result.rows[0] }, 201);
   });
 
+
+  // Token marketplace: customer checkout and audited administrator fulfillment.
+  routes.get('/api/v1/marketplace', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId = await verifyCustomer(c, pool);
+    if (!userId) return c.json({ error: 'unauthorized' }, 401);
+    const [products, balance] = await Promise.all([
+      pool.query(
+        `SELECT id,code,title,description,image_url,token_price::text,stock_total,stock_remaining,
+                funding_source,sponsor_name
+         FROM public.market_products
+         WHERE is_active=true AND (stock_total IS NULL OR stock_remaining>0)
+         ORDER BY created_at DESC LIMIT 100`,
+      ),
+      pool.query(
+        `SELECT balance::text FROM public.ledger_account_balances
+         WHERE owner_user_id=$1::uuid AND unit_code='TOKENS' LIMIT 1`,
+        [userId],
+      ),
+    ]);
+    return c.json({ products: products.rows, tokenBalance: balance.rows[0]?.balance ?? '0' });
+  });
+
+  routes.get('/api/v1/marketplace/orders', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId = await verifyCustomer(c, pool);
+    if (!userId) return c.json({ error: 'unauthorized' }, 401);
+    const result = await pool.query(
+      `SELECT id,product_code_snapshot,product_title_snapshot,image_url_snapshot,quantity,
+              token_unit_price::text,token_total::text,status,delivery_reference,admin_note,
+              created_at,updated_at,delivered_at
+       FROM public.market_orders WHERE user_id=$1::uuid
+       ORDER BY created_at DESC LIMIT 100`,
+      [userId],
+    );
+    return c.json({ orders: result.rows });
+  });
+
+  routes.post('/api/v1/marketplace/orders', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId = await verifyCustomer(c, pool);
+    if (!userId) return c.json({ error: 'unauthorized' }, 401);
+    const body = await c.req.json().catch(() => null) as any;
+    const productId = body?.productId;
+    const quantity = Number(body?.quantity);
+    const key = typeof body?.idempotencyKey === 'string' ? body.idempotencyKey.trim() : '';
+    if (typeof productId !== 'string' || !/^[0-9a-f-]{36}$/i.test(productId) ||
+        !Number.isInteger(quantity) || quantity < 1 || quantity > 100 || key.length < 8 || key.length > 160) {
+      return c.json({ error: 'validation_error' }, 400);
+    }
+    const previous = await pool.query(
+      `SELECT id,status,token_total::text,product_title_snapshot
+       FROM public.market_orders WHERE user_id=$1::uuid AND idempotency_key=$2`,
+      [userId,key],
+    );
+    if (previous.rowCount === 1) return c.json({ success: true, order: previous.rows[0], replayed: true });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const profile = await client.query(
+        'SELECT profile_completed,status FROM public.app_users WHERE id=$1::uuid FOR UPDATE',
+        [userId],
+      );
+      if (profile.rows[0]?.profile_completed !== true || profile.rows[0]?.status !== 'active') {
+        await client.query('ROLLBACK');
+        return c.json({ error: 'account_restricted' }, 403);
+      }
+      const productResult = await client.query(
+        'SELECT * FROM public.market_products WHERE id=$1::uuid AND is_active=true FOR UPDATE',
+        [productId],
+      );
+      if (productResult.rowCount !== 1) {
+        await client.query('ROLLBACK');
+        return c.json({ error: 'product_unavailable' }, 404);
+      }
+      const product = productResult.rows[0];
+      if (product.stock_total !== null && Number(product.stock_remaining) < quantity) {
+        await client.query('ROLLBACK');
+        return c.json({ error: 'insufficient_stock' }, 409);
+      }
+      const total = BigInt(String(product.token_price)) * BigInt(quantity);
+      if (total <= 0n || total > 9007199254740991n) {
+        await client.query('ROLLBACK');
+        return c.json({ error: 'invalid_order_total' }, 400);
+      }
+      await client.query(
+        `INSERT INTO public.ledger_accounts(owner_user_id,unit_code,account_kind)
+         VALUES($1::uuid,'TOKENS','user')
+         ON CONFLICT(owner_user_id,unit_code) WHERE owner_user_id IS NOT NULL DO NOTHING`,
+        [userId],
+      );
+      const accounts = await client.query(
+        `SELECT id,account_kind FROM public.ledger_accounts
+         WHERE unit_code='TOKENS' AND
+           ((owner_user_id=$1::uuid AND account_kind='user') OR
+            (account_code='tokens_issuance' AND account_kind='system'))
+         FOR UPDATE`,
+        [userId],
+      );
+      const userAccount = accounts.rows.find((row:any) => row.account_kind === 'user');
+      const issuance = accounts.rows.find((row:any) => row.account_kind === 'system');
+      if (!userAccount || !issuance) throw new Error('market_ledger_accounts_missing');
+      const balanceResult = await client.query(
+        'SELECT balance::text FROM public.ledger_account_balances WHERE account_id=$1::uuid',
+        [userAccount.id],
+      );
+      const balance = BigInt(balanceResult.rows[0]?.balance ?? '0');
+      if (balance < total) {
+        await client.query('ROLLBACK');
+        return c.json({ error: 'insufficient_tokens', available: balance.toString(), required: total.toString() }, 409);
+      }
+      const orderId = randomUUID();
+      const transaction = await client.query(
+        `INSERT INTO public.ledger_transactions
+         (unit_code,transaction_type,source_type,source_id,idempotency_key,status,actor_customer_user_id,metadata)
+         VALUES('TOKENS','marketplace_purchase','market_order',$1,$2,'draft',$3::uuid,$4::jsonb)
+         RETURNING id`,
+        [orderId,`market-order:${key}`,userId,JSON.stringify({productId,quantity,unitPrice:String(product.token_price),total:total.toString()})],
+      );
+      await client.query(
+        `INSERT INTO public.ledger_entries(transaction_id,account_id,unit_code,side,amount)
+         VALUES($1::uuid,$2::uuid,'TOKENS','debit',$4::bigint),
+               ($1::uuid,$3::uuid,'TOKENS','credit',$4::bigint)`,
+        [transaction.rows[0].id,userAccount.id,issuance.id,total.toString()],
+      );
+      await client.query(
+        "UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",
+        [transaction.rows[0].id],
+      );
+      if (product.stock_total !== null) {
+        await client.query(
+          'UPDATE public.market_products SET stock_remaining=stock_remaining-$2,updated_at=now() WHERE id=$1::uuid',
+          [productId,quantity],
+        );
+      }
+      const order = await client.query(
+        `INSERT INTO public.market_orders
+         (id,user_id,product_id,product_code_snapshot,product_title_snapshot,image_url_snapshot,
+          quantity,token_unit_price,token_total,status,ledger_transaction_id,idempotency_key)
+         VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8::bigint,$9::bigint,
+                'pending_review',$10::uuid,$11)
+         RETURNING id,status,product_title_snapshot,quantity,token_unit_price::text,token_total::text,created_at`,
+        [orderId,userId,productId,product.code,product.title,product.image_url,quantity,
+          String(product.token_price),total.toString(),transaction.rows[0].id,key],
+      );
+      await client.query(
+        `INSERT INTO public.user_notifications(user_id,notification_type,title,body,payload)
+         VALUES($1::uuid,'market_order','تم استلام طلبك','طلبك قيد المراجعة والتجهيز.',$2::jsonb)`,
+        [userId,JSON.stringify({orderId,productId})],
+      );
+      await client.query('COMMIT');
+      return c.json({ success: true, order: order.rows[0] }, 201);
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      if ((error as {code?:string})?.code === '23505') {
+        const replay = await pool.query(
+          'SELECT id,status,token_total::text,product_title_snapshot FROM public.market_orders WHERE user_id=$1::uuid AND idempotency_key=$2',
+          [userId,key],
+        );
+        if (replay.rowCount === 1) return c.json({ success: true, order: replay.rows[0], replayed: true });
+        return c.json({ error: 'idempotency_key_already_used' }, 409);
+      }
+      console.error('Marketplace order failed', error);
+      return c.json({ error: 'marketplace_order_failed' }, 500);
+    } finally {
+      client.release();
+    }
+  });
+
+  routes.get('/api/v1/admin/market/products', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c,jwks,issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool,actor,'market.manage')) return c.json({ error: 'forbidden' }, 403);
+    const result = await pool.query('SELECT * FROM public.market_products ORDER BY created_at DESC LIMIT 200');
+    return c.json({ products: result.rows });
+  });
+
+  routes.post('/api/v1/admin/market/products', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c,jwks,issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool,actor,'market.manage')) return c.json({ error: 'forbidden' }, 403);
+    const body = await c.req.json().catch(() => null) as any;
+    const code = typeof body?.code === 'string' ? body.code.trim().toLowerCase() : '';
+    const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    const description = typeof body?.description === 'string' ? body.description.trim() : null;
+    const imageUrl = body?.imageUrl === null || body?.imageUrl === '' ? null : body?.imageUrl;
+    const price = positiveInt(body?.tokenPrice);
+    const stock = body?.stockTotal === null || body?.stockTotal === undefined || body?.stockTotal === '' ? null : Number(body.stockTotal);
+    const funding = String(body?.fundingSource ?? 'admin');
+    const sponsor = typeof body?.sponsorName === 'string' ? body.sponsorName.trim() : null;
+    const active = body?.isActive;
+    if (!/^[a-z0-9][a-z0-9_-]{1,59}$/.test(code) || !title || title.length > 180 ||
+        (description && description.length > 2000) || !price ||
+        (stock !== null && (!Number.isInteger(stock) || stock < 0 || stock > 1000000)) ||
+        !['admin','sponsor','shared'].includes(funding) ||
+        (funding === 'sponsor' && !sponsor) || typeof active !== 'boolean' ||
+        (imageUrl !== null && (typeof imageUrl !== 'string' || imageUrl.length > 2048 || !/^https:\/\//i.test(imageUrl) || !URL.canParse(imageUrl)))) {
+      return c.json({ error: 'validation_error' }, 400);
+    }
+    try {
+      const result = await pool.query(
+        `INSERT INTO public.market_products
+         (code,title,description,image_url,token_price,stock_total,stock_remaining,funding_source,sponsor_name,is_active,created_by,updated_by)
+         VALUES($1,$2,$3,$4,$5::bigint,$6,$7,$8,$9,$10,$11::uuid,$11::uuid)
+         RETURNING *`,
+        [code,title,description,imageUrl,price.toString(),stock,stock ?? 0,funding,sponsor,active,actor],
+      );
+      await pool.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'market.product_created','market_product',$2,$3::jsonb)`,
+        [actor,result.rows[0].id,JSON.stringify({code,title,tokenPrice:price.toString(),stockTotal:stock,funding})],
+      );
+      return c.json({ product: result.rows[0] }, 201);
+    } catch (error) {
+      if ((error as {code?:string})?.code === '23505') return c.json({ error: 'product_code_exists' }, 409);
+      console.error('Market product create failed', error);
+      return c.json({ error: 'market_product_create_failed' }, 500);
+    }
+  });
+
+  routes.put('/api/v1/admin/market/products/:id', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c,jwks,issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool,actor,'market.manage')) return c.json({ error: 'forbidden' }, 403);
+    if (!/^[0-9a-f-]{36}$/i.test(c.req.param('id'))) return c.json({ error: 'validation_error' }, 400);
+    const body = await c.req.json().catch(() => null) as any;
+    const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    const description = typeof body?.description === 'string' ? body.description.trim() : null;
+    const imageUrl = body?.imageUrl === null || body?.imageUrl === '' ? null : body?.imageUrl;
+    const price = positiveInt(body?.tokenPrice);
+    const stock = body?.stockTotal === null || body?.stockTotal === undefined || body?.stockTotal === '' ? null : Number(body.stockTotal);
+    const funding = String(body?.fundingSource ?? 'admin');
+    const sponsor = typeof body?.sponsorName === 'string' ? body.sponsorName.trim() : null;
+    const active = body?.isActive;
+    if (!title || title.length > 180 || (description && description.length > 2000) || !price ||
+        (stock !== null && (!Number.isInteger(stock) || stock < 0 || stock > 1000000)) ||
+        !['admin','sponsor','shared'].includes(funding) ||
+        (funding === 'sponsor' && !sponsor) || typeof active !== 'boolean' ||
+        (imageUrl !== null && (typeof imageUrl !== 'string' || imageUrl.length > 2048 || !/^https:\/\//i.test(imageUrl) || !URL.canParse(imageUrl)))) {
+      return c.json({ error: 'validation_error' }, 400);
+    }
+    const result = await pool.query(
+      `UPDATE public.market_products SET title=$2,description=$3,image_url=$4,token_price=$5::bigint,
+       stock_total=$6,stock_remaining=CASE WHEN $6 IS NULL THEN stock_remaining ELSE LEAST(stock_remaining,$6) END,
+       funding_source=$7,sponsor_name=$8,is_active=$9,updated_by=$10::uuid,updated_at=now()
+       WHERE id=$1::uuid RETURNING *`,
+      [c.req.param('id'),title,description,imageUrl,price.toString(),stock,funding,sponsor,active,actor],
+    );
+    if (!result.rowCount) return c.json({ error: 'product_not_found' }, 404);
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'market.product_updated','market_product',$2,$3::jsonb)`,
+      [actor,c.req.param('id'),JSON.stringify({tokenPrice:price.toString(),stockTotal:stock,isActive:active})],
+    );
+    return c.json({ product: result.rows[0] });
+  });
+
+  routes.get('/api/v1/admin/market/orders', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c,jwks,issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool,actor,'market.manage')) return c.json({ error: 'forbidden' }, 403);
+    const status = c.req.query('status') || null;
+    const result = await pool.query(
+      `SELECT o.*,u.phone_e164,p.display_name
+       FROM public.market_orders o
+       JOIN public.app_users u ON u.id=o.user_id
+       LEFT JOIN public.user_profiles p ON p.user_id=u.id
+       WHERE ($1::text IS NULL OR o.status=$1)
+       ORDER BY CASE WHEN o.status='pending_review' THEN 0 ELSE 1 END,o.created_at DESC
+       LIMIT 250`,
+      [status],
+    );
+    return c.json({ orders: result.rows });
+  });
+
+  routes.post('/api/v1/admin/market/orders/:id/review', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c,jwks,issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool,actor,'market.manage')) return c.json({ error: 'forbidden' }, 403);
+    if (!/^[0-9a-f-]{36}$/i.test(c.req.param('id'))) return c.json({ error: 'validation_error' }, 400);
+    const body = await c.req.json().catch(() => null) as any;
+    const action = String(body?.action ?? '');
+    const note = typeof body?.note === 'string' ? body.note.trim() : null;
+    const deliveryReference = typeof body?.deliveryReference === 'string' ? body.deliveryReference.trim() : null;
+    if (!['approve','ready','deliver','cancel'].includes(action) ||
+        (note && note.length > 500) || (action === 'deliver' && (!deliveryReference || deliveryReference.length < 3 || deliveryReference.length > 200))) {
+      return c.json({ error: 'validation_error' }, 400);
+    }
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query('SELECT * FROM public.market_orders WHERE id=$1::uuid FOR UPDATE',[c.req.param('id')]);
+      if (found.rowCount !== 1) {
+        await client.query('ROLLBACK');
+        return c.json({ error: 'order_not_found' }, 404);
+      }
+      const order = found.rows[0];
+      const next = action === 'approve' ? 'approved' : action === 'ready' ? 'ready_for_delivery' : action === 'deliver' ? 'delivered' : 'cancelled';
+      const allowed:Record<string,string[]> = {
+        pending_review:['approved','cancelled'],
+        approved:['ready_for_delivery','cancelled'],
+        ready_for_delivery:['delivered','cancelled'],
+      };
+      if (!allowed[order.status]?.includes(next)) {
+        await client.query('ROLLBACK');
+        return c.json({ error: 'invalid_order_transition' }, 409);
+      }
+      if (next === 'cancelled') {
+        await client.query(
+          `INSERT INTO public.ledger_accounts(owner_user_id,unit_code,account_kind)
+           VALUES($1::uuid,'TOKENS','user')
+           ON CONFLICT(owner_user_id,unit_code) WHERE owner_user_id IS NOT NULL DO NOTHING`,
+          [order.user_id],
+        );
+        const accounts = await client.query(
+          `SELECT id,account_kind FROM public.ledger_accounts
+           WHERE unit_code='TOKENS' AND
+             ((owner_user_id=$1::uuid AND account_kind='user') OR
+              (account_code='tokens_issuance' AND account_kind='system'))
+           FOR UPDATE`,
+          [order.user_id],
+        );
+        const userAccount = accounts.rows.find((row:any) => row.account_kind === 'user');
+        const issuance = accounts.rows.find((row:any) => row.account_kind === 'system');
+        if (!userAccount || !issuance) throw new Error('market_refund_accounts_missing');
+        const refundTx = await client.query(
+          `INSERT INTO public.ledger_transactions
+           (unit_code,transaction_type,source_type,source_id,idempotency_key,status,actor_user_id,metadata)
+           VALUES('TOKENS','marketplace_refund','market_order_refund',$1,$2,'draft',$3::uuid,$4::jsonb)
+           RETURNING id`,
+          [order.id,`market-refund:${order.id}`,actor,JSON.stringify({orderId:order.id,reason:note ?? 'order_cancelled'})],
+        );
+        await client.query(
+          `INSERT INTO public.ledger_entries(transaction_id,account_id,unit_code,side,amount)
+           VALUES($1::uuid,$2::uuid,'TOKENS','debit',$4::bigint),
+                 ($1::uuid,$3::uuid,'TOKENS','credit',$4::bigint)`,
+          [refundTx.rows[0].id,issuance.id,userAccount.id,String(order.token_total)],
+        );
+        await client.query(
+          "UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",
+          [refundTx.rows[0].id],
+        );
+        await client.query(
+          `UPDATE public.market_products SET stock_remaining=CASE WHEN stock_total IS NULL THEN stock_remaining ELSE LEAST(stock_total,stock_remaining+$2) END,
+           updated_at=now() WHERE id=$1::uuid`,
+          [order.product_id,order.quantity],
+        );
+        await client.query(
+          `INSERT INTO public.user_notifications(user_id,notification_type,title,body,payload)
+           VALUES($1::uuid,'market_order_cancelled','تم إلغاء الطلب','تم إلغاء الطلب وإعادة التوكنز إلى رصيدك.',$2::jsonb)`,
+          [order.user_id,JSON.stringify({orderId:order.id,refund:order.token_total})],
+        );
+      }
+      await client.query(
+        `UPDATE public.market_orders SET status=$2,admin_note=COALESCE($3,admin_note),
+         delivery_reference=COALESCE($4,delivery_reference),reviewed_by=$5::uuid,
+         reviewed_at=COALESCE(reviewed_at,now()),
+         delivered_at=CASE WHEN $2='delivered' THEN now() ELSE delivered_at END,
+         updated_at=now() WHERE id=$1::uuid`,
+        [order.id,next,note,deliveryReference,actor],
+      );
+      await client.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'market.order_status_changed','market_order',$2,$3::jsonb)`,
+        [actor,order.id,JSON.stringify({from:order.status,to:next,deliveryReference})],
+      );
+      await client.query('COMMIT');
+      return c.json({ success: true, status: next });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Market order review failed', error);
+      return c.json({ error: 'market_order_review_failed' }, 500);
+    } finally {
+      client.release();
+    }
+  });
+
   return routes;
 }
