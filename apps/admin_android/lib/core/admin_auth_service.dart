@@ -246,6 +246,10 @@ class AdminAuthService {
       'description': description,
       'streamUrl': streamUrl.trim().isEmpty ? null : streamUrl.trim(),
       'isActive': isActive,
+      'badgeKey': badgeKey,
+      'badgeColor': badgeColor,
+      'commentStyle': commentStyle,
+      'discountPercent': discountPercent,
       'sortOrder': sortOrder,
     };
     if (id == null) {
@@ -333,6 +337,10 @@ class AdminAuthService {
     required int freeSpins,
     required List<String> benefits,
     required bool isActive,
+    String badgeKey = 'member',
+    String badgeColor = '#7548E8',
+    String commentStyle = 'standard',
+    int discountPercent = 0,
   }) async {
     await initialize();
     final data = {
