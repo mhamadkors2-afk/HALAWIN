@@ -216,6 +216,24 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     _activityTimer = null;
     if (notify && _broadcasting) {
       await widget.auth.sendLiveRoomSignal(eventType: 'leave', payload: {'reason': 'broadcast_stopped'}).catchError((_) {});
+      try {
+        final data = await widget.auth.getLiveRoom();
+        final room = data['room'];
+        if (room is Map && room['status'] == 'live') {
+          await widget.auth.saveLiveRoom(
+            title: room['title']?.toString() ?? 'غرفة هلا وين',
+            description: room['description']?.toString() ?? '',
+            status: 'closed',
+            adminOnlyPublish: room['admin_only_publish'] == true,
+            allowComments: room['allow_comments'] == true,
+            allowReactions: room['allow_reactions'] == true,
+            allowGifts: room['allow_gifts'] == true,
+            streamUrl: room['stream_url']?.toString() ?? '',
+          );
+        }
+      } catch (_) {
+        // A temporary network loss must not prevent local microphone teardown.
+      }
     }
     final ids = _peers.keys.toList();
     for (final id in ids) {
