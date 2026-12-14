@@ -70,13 +70,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Card(child: Padding(
               padding: const EdgeInsets.all(18),
               child: Row(children: [
-                const CircleAvatar(radius: 24, child: Icon(Icons.verified_user_outlined)),
+                Container(width: 50, height: 50, decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF21D4C2), Color(0xFF7548E8)]), borderRadius: BorderRadius.circular(16), boxShadow: [BoxShadow(color: const Color(0xFF7548E8).withValues(alpha: .22), blurRadius: 14, offset: const Offset(0, 6))]), child: const Icon(Icons.admin_panel_settings_rounded, color: Colors.white, size: 28)),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('جلسة إدارية موثقة', style: TextStyle(fontWeight: FontWeight.bold)),
-                  Text('الصلاحية: $role'),
+                  const Text('مركز التحكم والإدارة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                  Text('جلسة إدارية • الصلاحية: $role'),
                 ])),
-                const Icon(Icons.shield_rounded, color: Color(0xFF21D4C2)),
+                const Icon(Icons.verified_user_rounded, color: Color(0xFF21D4C2), size: 28),
               ]),
             )),
             const SizedBox(height: 16),
@@ -143,7 +143,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     child: Padding(
       padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Icon(icon, color: Theme.of(context).colorScheme.primary),
+        Container(width: 38, height: 38, decoration: BoxDecoration(color: const Color(0xFF21D4C2).withValues(alpha: .14), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: const Color(0xFF21D4C2))),
         Text(value, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
         Text(title, style: Theme.of(context).textTheme.bodySmall),
       ]),
