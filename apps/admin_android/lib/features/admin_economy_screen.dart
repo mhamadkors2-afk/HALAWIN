@@ -19,7 +19,10 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
   List<Map<String, dynamic>> _plans = [];
   Map<String, dynamic> _wheelConfig = {};
   List<Map<String, dynamic>> _versions = [];
-  List<Map<String, dynamic>> _claims = [];\n  List<Map<String, dynamic>> _wheelSegments = [];\n  List<Map<String, dynamic>> _wheelInventory = [];\n  final _wheelVersionNotes = TextEditingController();
+  List<Map<String, dynamic>> _claims = [];
+  List<Map<String, dynamic>> _wheelSegments = [];
+  List<Map<String, dynamic>> _wheelInventory = [];
+  final _wheelVersionNotes = TextEditingController();
 
   final _referrerTokens = TextEditingController(text: '0');
   final _referredTokens = TextEditingController(text: '0');
@@ -36,7 +39,9 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
   final _planBadgeColor = TextEditingController(text: '#7548E8');
   final _planDiscount = TextEditingController(text: '0');
   final _planBenefits = TextEditingController();
-  String _planCommentStyle = 'highlight';\n  String _planProfileFrame = 'none';\n  String _planCommentFrame = 'standard';
+  String _planCommentStyle = 'highlight';
+  String _planProfileFrame = 'none';
+  String _planCommentFrame = 'standard';
   String? _editingPlanId;
   bool _planActive = false;
 
@@ -68,7 +73,8 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
     _planDiscount.dispose();
     _planBenefits.dispose();
     _wheelCost.dispose();
-    _dailySpins.dispose();\n    _wheelVersionNotes.dispose();
+    _dailySpins.dispose();
+    _wheelVersionNotes.dispose();
     super.dispose();
   }
 
@@ -109,7 +115,9 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
         _wheelEnabled = config['enabled'] == true;
         _wheelCost.text = config['token_cost']?.toString() ?? '0';
         _dailySpins.text = config['daily_free_spins']?.toString() ?? '0';
-        _versionId = config['current_version_id']?.toString();\n        _wheelSegments = wheelData['segments'] is List ? (wheelData['segments'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : [];\n        _wheelInventory = wheelData['inventory'] is List ? (wheelData['inventory'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : [];
+        _versionId = config['current_version_id']?.toString();
+        _wheelSegments = wheelData['segments'] is List ? (wheelData['segments'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : [];
+        _wheelInventory = wheelData['inventory'] is List ? (wheelData['inventory'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : [];
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
@@ -172,7 +180,9 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
       _planBadgeColor.text = '#7548E8';
       _planDiscount.text = '0';
       _planBenefits.clear();
-      _planCommentStyle = 'highlight';\n      _planProfileFrame = 'none';\n      _planCommentFrame = 'standard';
+      _planCommentStyle = 'highlight';
+      _planProfileFrame = 'none';
+      _planCommentFrame = 'standard';
       await _refresh();
       if (mounted) _message('تم إنشاء باقة الاشتراك.');
     } catch (e) { if (mounted) setState(() => _error = e.toString()); }
@@ -192,7 +202,9 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
       _planDiscount.text = plan['discount_percent']?.toString() ?? '0';
       final benefits = plan['benefits'];
       _planBenefits.text = benefits is List ? benefits.map((e) => e.toString()).join('\n') : '';
-      _planCommentStyle = plan['comment_style']?.toString() ?? 'standard';\n      _planProfileFrame = plan['profile_frame_key']?.toString() ?? 'none';\n      _planCommentFrame = plan['comment_frame_key']?.toString() ?? 'standard';
+      _planCommentStyle = plan['comment_style']?.toString() ?? 'standard';
+      _planProfileFrame = plan['profile_frame_key']?.toString() ?? 'none';
+      _planCommentFrame = plan['comment_frame_key']?.toString() ?? 'standard';
       _planActive = plan['is_active'] == true;
     });
   }

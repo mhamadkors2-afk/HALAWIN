@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:just_audio/just_audio.dart';\nimport 'radio_playback_service.dart';
+import 'package:just_audio/just_audio.dart';
+import 'radio_playback_service.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import 'live_room_screen.dart';
 
@@ -12,7 +13,8 @@ class AudioHubScreen extends StatefulWidget {
 }
 
 class _AudioHubScreenState extends State<AudioHubScreen> {
-  final RadioPlaybackService _radio = RadioPlaybackService.instance;\n  AudioPlayer get _player => _radio.player;
+  final RadioPlaybackService _radio = RadioPlaybackService.instance;
+  AudioPlayer get _player => _radio.player;
   bool _loading = true;
   String? _error;
   Map<String, dynamic> _overview = {};

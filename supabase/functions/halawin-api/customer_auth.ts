@@ -377,7 +377,8 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
         `SELECT s.id,s.plan_code_snapshot,s.plan_title_snapshot,s.starts_at,s.ends_at,s.token_cost::text,
                 s.benefits_snapshot AS benefits,s.badge_key_snapshot AS badge_key,
                 s.badge_color_snapshot AS badge_color,s.comment_style_snapshot AS comment_style,
-                s.discount_percent_snapshot AS discount_percent,s.profile_frame_key_snapshot AS profile_frame_key,\n                s.comment_frame_key_snapshot AS comment_frame_key,p.free_spins
+                s.discount_percent_snapshot AS discount_percent,s.profile_frame_key_snapshot AS profile_frame_key,
+                s.comment_frame_key_snapshot AS comment_frame_key,p.free_spins
          FROM public.user_subscriptions s JOIN public.subscription_plans p ON p.id=s.plan_id
          WHERE s.user_id=$1::uuid AND s.status='active' AND s.ends_at>now()
          ORDER BY s.ends_at DESC LIMIT 1`,
@@ -533,14 +534,18 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const badgeKey=typeof body?.badgeKey==='string'?body.badgeKey.trim():'member';
     const badgeColor=typeof body?.badgeColor==='string'?body.badgeColor:'#7548E8';
     const commentStyle=typeof body?.commentStyle==='string'?body.commentStyle:'standard';
-    const discountPercent=Number(body?.discountPercent??0);\n    const profileFrameKey=typeof body?.profileFrameKey==='string'?body.profileFrameKey:'none';\n    const commentFrameKey=typeof body?.commentFrameKey==='string'?body.commentFrameKey:'standard';
+    const discountPercent=Number(body?.discountPercent??0);
+    const profileFrameKey=typeof body?.profileFrameKey==='string'?body.profileFrameKey:'none';
+    const commentFrameKey=typeof body?.commentFrameKey==='string'?body.commentFrameKey:'standard';
     if(!/^[a-z0-9_-]{2,60}$/.test(code)||!title||title.length>120||
        !Number.isInteger(days)||days<1||days>3650||!Number.isSafeInteger(price)||price<0||
        !Number.isInteger(spins)||spins<0||spins>100||benefits.length>30||
        benefits.some((v:any)=>typeof v!=='string'||v.length>180)||
        !/^[a-z0-9_-]{2,40}$/.test(badgeKey)||!/^#[0-9A-Fa-f]{6}$/.test(badgeColor)||
        !['standard','highlight','premium_glow','royal'].includes(commentStyle)||
-       !Number.isInteger(discountPercent)||discountPercent<0||discountPercent>90||\n       !['none','amethyst','royal','aurora','gold'].includes(profileFrameKey)||\n       !['standard','ornate','royal','crystal','neon'].includes(commentFrameKey)||
+       !Number.isInteger(discountPercent)||discountPercent<0||discountPercent>90||
+       !['none','amethyst','royal','aurora','gold'].includes(profileFrameKey)||
+       !['standard','ornate','royal','crystal','neon'].includes(commentFrameKey)||
        typeof body?.isActive!=='boolean')return c.json({error:'validation_error'},400);
     try{
       const result=await pool.query(
@@ -574,14 +579,18 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const badgeKey=typeof body?.badgeKey==='string'?body.badgeKey.trim():'member';
     const badgeColor=typeof body?.badgeColor==='string'?body.badgeColor:'#7548E8';
     const commentStyle=typeof body?.commentStyle==='string'?body.commentStyle:'standard';
-    const discountPercent=Number(body?.discountPercent??0);\n    const profileFrameKey=typeof body?.profileFrameKey==='string'?body.profileFrameKey:'none';\n    const commentFrameKey=typeof body?.commentFrameKey==='string'?body.commentFrameKey:'standard';
+    const discountPercent=Number(body?.discountPercent??0);
+    const profileFrameKey=typeof body?.profileFrameKey==='string'?body.profileFrameKey:'none';
+    const commentFrameKey=typeof body?.commentFrameKey==='string'?body.commentFrameKey:'standard';
     if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id'))||typeof body?.title!=='string'||!body.title.trim()||
        !Number.isInteger(days)||days<1||days>3650||!Number.isSafeInteger(price)||price<0||
        !Number.isInteger(spins)||spins<0||spins>100||benefits.length>30||
        benefits.some((v:any)=>typeof v!=='string'||v.length>180)||
        !/^[a-z0-9_-]{2,40}$/.test(badgeKey)||!/^#[0-9A-Fa-f]{6}$/.test(badgeColor)||
        !['standard','highlight','premium_glow','royal'].includes(commentStyle)||
-       !Number.isInteger(discountPercent)||discountPercent<0||discountPercent>90||\n       !['none','amethyst','royal','aurora','gold'].includes(profileFrameKey)||\n       !['standard','ornate','royal','crystal','neon'].includes(commentFrameKey)||typeof body?.isActive!=='boolean'){
+       !Number.isInteger(discountPercent)||discountPercent<0||discountPercent>90||
+       !['none','amethyst','royal','aurora','gold'].includes(profileFrameKey)||
+       !['standard','ornate','royal','crystal','neon'].includes(commentFrameKey)||typeof body?.isActive!=='boolean'){
       return c.json({error:'validation_error'},400);
     }
     const result=await pool.query(
@@ -2342,7 +2351,11 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
        FROM public.live_rooms WHERE code='main' LIMIT 1`,
     );
     if(!room.rows[0])return c.json({error:'room_not_found'},404);
-    if (room.rows[0].status !== 'live') {\n      const catalog = await pool.query('SELECT code,title,icon_key,token_cost::text FROM public.gift_catalog WHERE is_active=true ORDER BY sort_order,title');\n      return c.json({room:room.rows[0],comments:[],gifts:[],catalog:catalog.rows});\n    }\n    const [comments,gifts,catalog]=await Promise.all([
+    if (room.rows[0].status !== 'live') {
+      const catalog = await pool.query('SELECT code,title,icon_key,token_cost::text FROM public.gift_catalog WHERE is_active=true ORDER BY sort_order,title');
+      return c.json({room:room.rows[0],comments:[],gifts:[],catalog:catalog.rows});
+    }
+    const [comments,gifts,catalog]=await Promise.all([
       pool.query(
         `SELECT c.id,c.body,c.created_at,p.display_name,p.public_id,
                 sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,

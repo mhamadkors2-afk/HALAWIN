@@ -20,7 +20,11 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   };
 
   MediaStream? _microphone;
-  Timer? _pollTimer;\n  Timer? _activityTimer;\n  List<Map<String, dynamic>> _liveComments = [];\n  List<Map<String, dynamic>> _liveGifts = [];\n  List<Map<String, dynamic>> _liveReactions = [];
+  Timer? _pollTimer;
+  Timer? _activityTimer;
+  List<Map<String, dynamic>> _liveComments = [];
+  List<Map<String, dynamic>> _liveGifts = [];
+  List<Map<String, dynamic>> _liveReactions = [];
   final Map<String, RTCPeerConnection> _peers = {};
   int _cursor = 0;
   bool _broadcasting = false;
@@ -33,7 +37,11 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     return int.tryParse(value?.toString() ?? '') ?? fallback;
   }
 
-  List<Map<String, dynamic>> _rows(dynamic value) => value is List\n      ? value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()\n      : <Map<String, dynamic>>[];\n\n  int? _nullableIntValue(dynamic value) {
+  List<Map<String, dynamic>> _rows(dynamic value) => value is List
+      ? value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+      : <Map<String, dynamic>>[];
+
+  int? _nullableIntValue(dynamic value) {
     if (value == null) return null;
     if (value is num) return value.toInt();
     return int.tryParse(value.toString());
@@ -79,7 +87,29 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     }
   }
 
-  Future<void> _refreshLiveActivity() async {\n    if (!_broadcasting) return;\n    try {\n      final data = await widget.auth.getLiveRoomActivity();\n      if (!mounted) return;\n      if (data['roomLive'] == false) {\n        _activityTimer?.cancel();\n        _activityTimer = null;\n        setState(() { _liveComments = []; _liveGifts = []; _liveReactions = []; });\n        await _stopBroadcast(notify: false);\n        return;\n      }\n      setState(() {\n        _liveComments = _rows(data['comments']);\n        _liveGifts = _rows(data['gifts']);\n        _liveReactions = _rows(data['reactions']);\n      });\n    } catch (_) {\n      // Activity polling is best-effort and must not interrupt the microphone stream.\n    }\n  }\n\n  Future<void> _pollSignals() async {
+  Future<void> _refreshLiveActivity() async {
+    if (!_broadcasting) return;
+    try {
+      final data = await widget.auth.getLiveRoomActivity();
+      if (!mounted) return;
+      if (data['roomLive'] == false) {
+        _activityTimer?.cancel();
+        _activityTimer = null;
+        setState(() { _liveComments = []; _liveGifts = []; _liveReactions = []; });
+        await _stopBroadcast(notify: false);
+        return;
+      }
+      setState(() {
+        _liveComments = _rows(data['comments']);
+        _liveGifts = _rows(data['gifts']);
+        _liveReactions = _rows(data['reactions']);
+      });
+    } catch (_) {
+      // Activity polling is best-effort and must not interrupt the microphone stream.
+    }
+  }
+
+  Future<void> _pollSignals() async {
     if (!_broadcasting || _polling) return;
     _polling = true;
     try {
@@ -188,7 +218,12 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       await _closePeer(id);
     }
     await _releaseMedia();
-    if (mounted) setState(() {\n      _broadcasting = false;\n      _liveComments = [];\n      _liveGifts = [];\n      _liveReactions = [];\n    });
+    if (mounted) setState(() {
+      _broadcasting = false;
+      _liveComments = [];
+      _liveGifts = [];
+      _liveReactions = [];
+    });
   }
 
   Future<void> _releaseMedia() async {
