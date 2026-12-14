@@ -53,6 +53,7 @@ class _LoginScreenState extends State<LoginScreen> {
         }
       } else {
         await widget.auth.verifyOwnerEmail(email: _email.text, otp: _otp.text);
+        await widget.auth.signIn(email: _email.text, password: _password.text);
         widget.onSignedIn();
       }
     } catch (e) {
