@@ -73,8 +73,9 @@ jobs:
           from pathlib import Path
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           source = manifest.read_text()
-          permissions = "    <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />" + chr(10) + "    <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />" + chr(10)
+          permissions = "    <uses-permission android:name=\"android.permission.INTERNET\" />" + chr(10) + "    <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />" + chr(10) + "    <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />" + chr(10)
           source = source.replace("    <application", permissions + "    <application", 1)
+          assert "android.permission.INTERNET" in source, "INTERNET permission missing from manifest"
           manifest.write_text(source)
           PY
       - name: Resolve packages and analyze
@@ -128,8 +129,9 @@ jobs:
           from pathlib import Path
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           source = manifest.read_text().replace('android:label="admin"', 'android:label="HALAWIN Admin"')
-          permissions = "    <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />" + chr(10) + "    <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />" + chr(10)
+          permissions = "    <uses-permission android:name=\"android.permission.INTERNET\" />" + chr(10) + "    <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />" + chr(10) + "    <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />" + chr(10)
           source = source.replace("    <application", permissions + "    <application", 1)
+          assert "android.permission.INTERNET" in source, "INTERNET permission missing from manifest"
           manifest.write_text(source)
           PY
       - name: Resolve packages, analyze and test
