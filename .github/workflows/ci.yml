@@ -81,18 +81,62 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  admin-android:
+    name: Build HALAWIN Admin Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.38.5'
+          cache: true
+      - name: Generate Android platform files
+        working-directory: apps/admin_android
+        run: |
+          flutter create --platforms=android --project-name=halawin_admin --org=com.halawin /tmp/halawin_admin_android
+          mkdir -p android
+          cp -R /tmp/halawin_admin_android/android/. android/
+      - name: Resolve packages, analyze and test
+        working-directory: apps/admin_android
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+      - name: Build Admin APK
+        working-directory: apps/admin_android
+        run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: halawin-admin-android-debug
+          path: apps/admin_android/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
   publish-build-assets:
     name: Publish public build assets
     runs-on: ubuntu-latest
-    needs: [api]
-    if: github.event_name != 'pull_request' && needs.api.result == 'success'
+    needs: [api, android, admin-android]
+    if: github.event_name != 'pull_request' && needs.api.result == 'success' && needs.android.result == 'success' && needs.admin-android.result == 'success'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: halawin-api-deploy
           path: api-release
-      - name: Publish latest APK and API bundle
+      - uses: actions/download-artifact@v4
+        with:
+          name: halawin-android-debug
+          path: user-release
+      - uses: actions/download-artifact@v4
+        with:
+          name: halawin-admin-android-debug
+          path: admin-release
+      - name: Publish latest APKs and API bundle
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-debug-latest
@@ -102,6 +146,8 @@ jobs:
           overwrite_files: true
           files: |
             api-release/index.js
+            user-release/app-debug.apk
+            admin-release/app-debug.apk
       - name: Verify Neon API health
         run: |
           set -euo pipefail
