@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../core/auth/neon_auth_service.dart';
+import '../../core/auth/supabase_auth_service.dart';
 
 class ReferralsScreen extends StatefulWidget {
   const ReferralsScreen({super.key,required this.authService});
-  final NeonAuthService authService;
+  final SupabaseAuthService authService;
   @override
   State<ReferralsScreen> createState()=>_ReferralsScreenState();
 }
