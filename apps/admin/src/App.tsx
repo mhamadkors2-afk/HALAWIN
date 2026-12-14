@@ -46,6 +46,8 @@ function TopupsPanel() {
   const [selectedUser, setSelectedUser] = useState('');
   const [tokens, setTokens] = useState('');
   const [reason, setReason] = useState('');
+  const [freeSpinCount,setFreeSpinCount]=useState('1');
+  const [freeSpinReason,setFreeSpinReason]=useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
