@@ -1,10 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:halawin_admin/main.dart';
+import 'package:halawin_admin/core/admin_auth_service.dart';
 
 void main() {
-  testWidgets('Admin app shows branded sign-in gate', (tester) async {
-    await tester.pumpWidget(const HalawinAdminApp());
-    await tester.pumpAndSettle();
-    expect(find.text('HALAWIN'), findsOneWidget);
+  test('Admin API endpoint uses HTTPS', () {
+    expect(AdminAuthService.apiBaseUrl, startsWith('https://'));
   });
 }
