@@ -719,6 +719,29 @@ export default function App() {
     finally {setBusy(false);}
   }
 
+  async function handleOwnerSignUp() {
+    const ownerEmail = 'mhamadkors2@gmail.com';
+    if (email.trim().toLowerCase() !== ownerEmail) {
+      setMessage('إنشاء الحساب الأول متاح لبريد المالك المعتمد فقط.');
+      return;
+    }
+    if (password.length < 10) {
+      setMessage('استخدم كلمة مرور لا تقل عن 10 أحرف.');
+      return;
+    }
+    setBusy(true); setMessage('');
+    try {
+      const result = await authClient.signUp.email({ email: ownerEmail, password });
+      if (result.error) {
+        setMessage('تعذر إنشاء الحساب. قد يكون البريد مسجلاً مسبقاً أو إعداد التحقق يحتاج مراجعة.');
+        return;
+      }
+      setMessage('تم إنشاء الحساب. افتح رسالة التحقق في بريدك الإلكتروني، ثم ارجع وسجّل الدخول.');
+    } catch {
+      setMessage('تعذر الاتصال بخدمة إنشاء الحساب.');
+    } finally { setBusy(false); }
+  }
+
   async function handleSignOut() {
     await authClient.signOut();setAccess('signed_out');setCurrentEmail('');setDashboard(null);
   }
@@ -734,7 +757,8 @@ export default function App() {
       <label>كلمة المرور</label><input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/>
       {message&&<p className="auth-error">{message}</p>}
       <button className="auth-submit" type="submit" disabled={busy}>{busy?'جارٍ التحقق...':'دخول آمن'}</button>
-      <small>صلاحيات المدير تتحقق من الخادم، وليس من واجهة المتصفح.</small>
+      <button className="secondary-button" type="button" onClick={()=>void handleOwnerSignUp()} disabled={busy}>إنشاء حساب المالك أول مرة</button>
+      <small>الحساب الأول لا يحصل على صلاحية الإدارة إلا بعد تأكيد البريد ومطابقته لهوية المالك المعتمدة.</small>
     </form></div>
   );
 
