@@ -118,7 +118,7 @@ function positiveInt(value: unknown): bigint | null {
   } catch { return null; }
 }
 
-async function adminId(c: Context, jwks: ReturnType<typeof import('jose').createRemoteJWKSet> | null, issuer?: string) {
+async function adminId(c: Context, jwks: JWTVerifyGetKey | null, issuer?: string) {
   const header = c.req.header('Authorization') ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token || !jwks) return null;
@@ -141,7 +141,7 @@ async function can(pool: Pool, userId: string, permission: string) {
   return result.rowCount === 1;
 }
 
-export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof import('jose').createRemoteJWKSet> | null, issuer?: string) {
+export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | null, issuer?: string) {
   const routes = new Hono();
 
   routes.post('/api/v1/auth/register', async (c) => {
@@ -568,9 +568,9 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     const userId = await verifyCustomer(c, pool);
     if (!userId) return c.json({ error: 'unauthorized' }, 401);
-    const body = await c.req.json().catch(() => null) as {
+    const body = await c.req.json().catch(() => ({})) as {
       mode?: unknown; amountSyp?: unknown; tokens?: unknown; transferReference?: unknown; note?: unknown;
-    } | null;
+    };
     const reference = typeof body?.transferReference === 'string' ? body.transferReference.trim() : '';
     if (reference.length < 4 || reference.length > 120 ||
         (body?.note !== undefined && (typeof body.note !== 'string' || body.note.length > 500))) {
@@ -784,7 +784,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     const actor = await adminId(c,jwks,issuer);
     if (!actor) return c.json({ error: 'unauthorized' }, 401);
     if (!await can(pool,actor,'topups.review')) return c.json({ error: 'forbidden' }, 403);
-    const body = await c.req.json().catch(() => null) as { decision?: unknown; note?: unknown } | null;
+    const body = await c.req.json().catch(() => ({})) as { decision?: unknown; note?: unknown };
     if (!['approve','reject'].includes(String(body?.decision)) ||
         (body?.note !== undefined && (typeof body.note !== 'string' || body.note.length > 500))) {
       return c.json({ error: 'validation_error' }, 400);
@@ -1396,7 +1396,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     const actor=await adminId(c,jwks,issuer);
     if(!actor)return c.json({error:'unauthorized'},401);
     if(!await can(pool,actor,'referrals.manage'))return c.json({error:'forbidden'},403);
-    const body=await c.req.json().catch(()=>null) as {action?:unknown;note?:unknown}|null;
+    const body=await c.req.json().catch(()=>({})) as {action?:unknown;note?:unknown};
     if(!['approve','reject'].includes(String(body?.action))||
        (body?.note!==undefined&&(typeof body.note!=='string'||body.note.length>500))||
        !/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
@@ -1735,7 +1735,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     if(!actor)return c.json({error:'unauthorized'},401);
     if(!await can(pool,actor,'prizes.manage'))return c.json({error:'forbidden'},403);
     if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
-    const body=await c.req.json().catch(()=>null) as {action?:unknown;note?:unknown;deliveryReference?:unknown}|null;
+    const body=await c.req.json().catch(()=>({})) as {action?:unknown;note?:unknown;deliveryReference?:unknown};
     if(!['approve','ready','deliver','cancel'].includes(String(body?.action))||
        (body?.note!==undefined&&(typeof body.note!=='string'||body.note.length>500))||
        (body?.action==='deliver'&&(typeof body.deliveryReference!=='string'||body.deliveryReference.trim().length<3))){
