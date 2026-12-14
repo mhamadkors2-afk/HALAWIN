@@ -81,6 +81,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       _activityCursor = null;
       setState(() { _broadcasting = true; _liveComments = []; _liveGifts = []; _liveReactions = []; });
       await _refreshLiveActivity();
+      if (!_broadcasting || !mounted) return;
       _activityTimer = Timer.periodic(const Duration(seconds: 2), (_) => _refreshLiveActivity());
       _pollTimer = Timer.periodic(const Duration(milliseconds: 900), (_) => _pollSignals());
       await _pollSignals();
@@ -505,6 +506,9 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
                     ]),
                     const SizedBox(height: 10),
                     TabBar(
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 10),
                       labelColor: violet,
                       unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
                       indicatorColor: teal,
