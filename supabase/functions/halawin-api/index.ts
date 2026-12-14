@@ -117,9 +117,20 @@ app.get('/api/v1/me', async (c) => {
   if (!userId) return c.json({ error: 'unauthorized' }, 401);
   const result = await pool.query(
     `SELECT u.id,u.phone_e164,u.profile_completed,u.status,
-            p.username,p.display_name,p.first_name,p.middle_name,p.last_name,
-            p.birth_date,p.gender,p.bio,p.avatar_object_key,p.locale,p.profile_visibility
+            p.username,p.display_name,p.public_id,p.first_name,p.middle_name,p.last_name,
+            p.birth_date,p.gender,p.bio,p.avatar_object_key,p.locale,p.profile_visibility,
+            sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
+            sub.badge_key_snapshot AS membership_badge_key,sub.badge_color_snapshot AS membership_badge_color,
+            sub.comment_style_snapshot AS membership_comment_style,
+            sub.discount_percent_snapshot AS membership_discount_percent,sub.ends_at AS membership_ends_at
      FROM public.app_users u LEFT JOIN public.user_profiles p ON p.user_id=u.id
+     LEFT JOIN LATERAL (
+       SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,
+              s.comment_style_snapshot,s.discount_percent_snapshot,s.ends_at
+       FROM public.user_subscriptions s
+       WHERE s.user_id=u.id AND s.status='active' AND s.ends_at>now()
+       ORDER BY s.ends_at DESC LIMIT 1
+     ) sub ON true
      WHERE u.id=$1::uuid LIMIT 1`,
     [userId],
   );
@@ -137,8 +148,7 @@ app.put('/api/v1/me/profile', async (c) => {
     | null;
 
   if (!body ||
-      typeof body.username !== 'string' ||
-      !/^[a-zA-Z0-9_]{3,24}$/.test(body.username) ||
+      (body.username !== undefined && (typeof body.username !== 'string' || !/^[a-zA-Z0-9_]{3,24}$/.test(body.username))) ||
       typeof body.displayName !== 'string' ||
       body.displayName.trim().length < 1 ||
       body.displayName.trim().length > 60 ||
@@ -150,6 +160,8 @@ app.put('/api/v1/me/profile', async (c) => {
   }
 
   try {
+    const existing = await pool.query('SELECT username FROM public.user_profiles WHERE user_id=$1::uuid',[userId]);
+    const username = typeof body.username === 'string' ? body.username : (existing.rows[0]?.username ?? `u${userId.replace(/-/g,'').slice(0,12)}`);
     const result = await pool.query(
       `INSERT INTO public.user_profiles
          (user_id, username, display_name, bio, locale)
@@ -157,14 +169,14 @@ app.put('/api/v1/me/profile', async (c) => {
        ON CONFLICT (user_id) DO UPDATE SET
          username = EXCLUDED.username,
          display_name = EXCLUDED.display_name,
-         bio = EXCLUDED.bio,
+         bio = COALESCE(EXCLUDED.bio,user_profiles.bio),
          locale = EXCLUDED.locale,
          updated_at = now()
-       RETURNING user_id, username, display_name, bio, locale,
+       RETURNING user_id, username, display_name, public_id, bio, locale,
                  profile_visibility, account_status, updated_at`,
       [
         userId,
-        body.username,
+        username,
         body.displayName.trim(),
         typeof body.bio === 'string' ? body.bio : null,
         typeof body.locale === 'string' ? body.locale : 'ar',
