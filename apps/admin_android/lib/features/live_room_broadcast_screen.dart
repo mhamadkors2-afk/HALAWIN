@@ -231,4 +231,150 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       ]),
     );
   }
+}  bool _muted = false;
+
+  void _toggleMute() {
+    final tracks = _microphone?.getAudioTracks() ?? [];
+    if (tracks.isEmpty) return;
+    _muted = !_muted;
+    for (final track in tracks) {
+      track.enabled = !_muted;
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const violet = Color(0xFF7548E8);
+    const deep = Color(0xFF17152F);
+    const teal = Color(0xFF21D4C2);
+    final theme = Theme.of(context);
+    return Scaffold(
+      backgroundColor: theme.brightness == Brightness.dark ? const Color(0xFF11101B) : const Color(0xFFF6F5FB),
+      appBar: AppBar(
+        title: const Text('إدارة الغرفة الصوتية', style: TextStyle(fontWeight: FontWeight.w900)),
+        centerTitle: true,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [Color(0xFF30245E), deep, Color(0xFF241B43)],
+              ),
+              borderRadius: BorderRadius.circular(26),
+              boxShadow: [BoxShadow(color: violet.withValues(alpha: .18), blurRadius: 22, offset: const Offset(0, 10))],
+            ),
+            child: Column(children: [
+              Row(children: [
+                const Icon(Icons.graphic_eq_rounded, color: teal, size: 27),
+                const SizedBox(width: 8),
+                const Text('HALAWIN LIVE', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: _broadcasting ? const Color(0x33FF5252) : Colors.white12,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(_broadcasting ? 'على الهواء' : 'غير نشط',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11)),
+                ),
+              ]),
+              const SizedBox(height: 28),
+              Container(
+                width: 92, height: 92,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(colors: [violet, teal]),
+                  border: Border.all(color: Colors.white70, width: 3),
+                  boxShadow: [BoxShadow(color: teal.withValues(alpha: .25), blurRadius: 25)],
+                ),
+                child: Icon(_muted ? Icons.mic_off_rounded : Icons.mic_rounded, color: Colors.white, size: 42),
+              ),
+              const SizedBox(height: 14),
+              Text(_broadcasting ? (_muted ? 'الميكروفون مكتوم' : 'أنت المتحدث الآن') : 'جاهز لبدء البث',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 20)),
+              const SizedBox(height: 7),
+              Text('المستمعون المتصلون: ${_peers.length} / 8',
+                style: const TextStyle(color: Colors.white70, fontSize: 13)),
+              const SizedBox(height: 22),
+              if (!_broadcasting)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: teal, foregroundColor: deep, padding: const EdgeInsets.symmetric(vertical: 15)),
+                    onPressed: _starting ? null : _startBroadcast,
+                    icon: const Icon(Icons.mic_rounded),
+                    label: Text(_starting ? 'جارٍ تهيئة الميكروفون...' : 'بدء البث الصوتي'),
+                  ),
+                )
+              else ...[
+                Row(children: [
+                  Expanded(child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white38), padding: const EdgeInsets.symmetric(vertical: 13)),
+                    onPressed: _toggleMute,
+                    icon: Icon(_muted ? Icons.mic_off_rounded : Icons.mic_rounded),
+                    label: Text(_muted ? 'إلغاء الكتم' : 'كتم الميكروفون'),
+                  )),
+                  const SizedBox(width: 10),
+                  Expanded(child: FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB83D55), padding: const EdgeInsets.symmetric(vertical: 13)),
+                    onPressed: () => _stopBroadcast(),
+                    icon: const Icon(Icons.stop_circle_outlined),
+                    label: const Text('إنهاء البث'),
+                  )),
+                ]),
+              ],
+            ]),
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: .5)),
+            ),
+            child: Row(children: [
+              const Icon(Icons.people_alt_rounded, color: violet, size: 25),
+              const SizedBox(width: 12),
+              const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('المستمعون', style: TextStyle(fontWeight: FontWeight.w900)),
+                SizedBox(height: 3),
+                Text('اتصالات صوتية مباشرة عبر WebRTC', style: TextStyle(fontSize: 11, color: Colors.grey)),
+              ])),
+              Text('${_peers.length} / 8', style: const TextStyle(fontWeight: FontWeight.w900, color: violet)),
+            ]),
+          ),
+          if (_peers.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Text('المتصلون الآن', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: _peers.keys.map((id) => Chip(
+              avatar: const CircleAvatar(child: Icon(Icons.headphones_rounded, size: 15)),
+              label: Text('مستمع ${id.substring(0, id.length > 6 ? 6 : id.length)}'),
+            )).toList()),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(color: theme.colorScheme.errorContainer, borderRadius: BorderRadius.circular(14)),
+              child: Text(_error!, style: TextStyle(color: theme.colorScheme.onErrorContainer)),
+            ),
+          ],
+          const SizedBox(height: 14),
+          const Text(
+            'وضع تشغيل مجاني محدود: يتم نقل الصوت مباشرة بين جهاز الإدارة وأجهزة المستمعين عبر WebRTC وخادم STUN عام. لا يوجد خادم TURN مدفوع؛ لذلك قد لا تنجح بعض الشبكات المقيدة، وهذا النمط مناسب للاختبار المحدود وليس للبث الجماهيري واسع النطاق.',
+            style: TextStyle(fontSize: 12, height: 1.55, color: Colors.grey),
+          ),
+        ],
+      ),
+    );
+  }
 }
