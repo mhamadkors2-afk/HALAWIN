@@ -1,26 +1,46 @@
-# Implementation Status
+# HALAWIN Implementation Status
 
 Last updated: 2026-12-14
 
-## Repository
-- [x] Dedicated public GitHub repository created.
-- [x] Product and architecture decisions documented.
-- [x] Flutter app shell added.
-- [x] React admin dashboard shell added.
-- [x] Hono API health-check shell added.
-- [x] Initial identity/admin SQL migration drafted and committed.
-- [ ] Install dependencies and run client/API builds.
-- [ ] Integrate and verify client authentication.
-- [ ] Test and apply the initial PostgreSQL migration.
-- [ ] Implement protected API routes and admin authorization.
-- [ ] Deploy any public service.
+## Repository and clients
+- [x] Dedicated HALAWIN GitHub repository.
+- [x] Flutter Android client with welcome, phone/password authentication, one-time profile onboarding, wallet/rewards, token top-up, wallet-to-token conversion, and prize-wheel screens.
+- [x] React/TypeScript administration dashboard with secure administrator login, top-up review, token price/payment instructions, manual token issuance, wheel inventory, probability versions, wheel settings, and prize-claim review.
+- [x] Hono/TypeScript API source with separate customer phone/password sessions and administrator Neon Managed Auth.
+- [x] Shared brand system, Arabic RTL layout, and system light/dark theme.
+- [ ] Public production deployment of the latest API and admin web app.
+- [ ] End-to-end verification against real customer and owner accounts.
 
-## Neon
-- [x] Existing HALAWIN project reused (no duplicate project created).
-- [x] Managed Better Auth enabled on the main branch.
-- [x] Auth schema created and inspected.
-- [ ] Authentication flows not yet implemented or end-to-end tested.
-- [ ] Public application schema migration not yet applied.
+## Database
+- [x] Neon PostgreSQL project and main branch.
+- [x] Identity, admin RBAC, audit, economy ledger, social/contest foundations, Syrian phone auth, manual Sham Cash top-ups, wallet-to-token conversion, and prize-wheel migrations applied.
+- [x] Ledger debit/credit invariants and immutable posted entries.
+- [x] Wheel probability versioning, spin history, free-spin grants, inventory, and prize claims tables.
+- [x] Safe initial state: no customer accounts, no configured token price, Sham Cash top-ups disabled, wheel disabled, no prize inventory, and no active probability version.
+- [ ] Referral, subscription, token marketplace, sponsor/ad campaign, and full financial-reporting schemas and workflows.
+- [ ] Cash-prize claim and manual payout-proof workflow.
 
-## Important
-The current clients are starter shells, not production applications. The API has health endpoints only; it has no authentication or business endpoints yet. No paid integrations have been enabled. No real payment processing or cash withdrawals are included in the initial release.
+## Current economy behavior
+- WALLET is internal and non-withdrawable; users can convert it into whole TOKENS at the current admin-set rate.
+- Sham Cash token top-ups accept either a token quantity or an SYP amount. The backend snapshots the rate and issues TOKENS only after an administrator manually verifies the transfer and approves the request.
+- Manual token adjustments require a reason and are posted through the double-entry ledger.
+- POINTS and TOKENS remain separate non-cash units.
+- No cash withdrawal, automated payment reconciliation, SMS verification/recovery, or payment gateway is enabled.
+
+## Wheel behavior
+- The server owns probability selection and uses cryptographically secure randomness.
+- Active probability versions must total 10000 basis points.
+- The mobile client animates to the result returned by the API; it cannot choose the prize.
+- Idempotency keys, transaction locking, limited inventory, free-spin consumption, and ledger posting are handled server-side.
+- Physical, coupon, and subscription claims have review/delivery states.
+
+## Validation
+- Neon schema inspection confirms the phone-audit fields, wheel tables, and top-up tables exist.
+- CI builds for the API and admin have succeeded in recent runs. The latest Android build is being revalidated after correcting issues found by Flutter analysis; do not treat an earlier APK as the current build.
+- The API health URL has not yet been successfully tested from an external client, and the latest API bundle has not yet been confirmed deployed.
+- No live Sham Cash transfer, customer signup, admin bootstrap, top-up approval, wheel spin, or prize delivery has been performed.
+
+## Budget and safety controls
+- No paid service, paid credit, SMS provider, payment gateway, or external cash-out service has been activated.
+- Wheel and top-up settings remain disabled until an administrator configures and verifies them.
+- No production money movement is enabled.
