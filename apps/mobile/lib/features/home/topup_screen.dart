@@ -49,13 +49,13 @@ class _TopupScreenState extends State<TopupScreen> {
         widget.authService.getTopupOrders(),
       ]);
       final data=values[0] as Map<String,dynamic>;
-      if(mounted)setState((){
+      if (mounted) { setState(() {
         _settings=data['settings'] is Map ? Map<String,dynamic>.from(data['settings'] as Map) : null;
         _orders=values[1] as List<Map<String,dynamic>>;
         _loading=false;
       });
     } catch (_) {
-      if(mounted)setState(()=>{_loading=false,_error='تعذر تحميل إعدادات الشحن. حاول مجدداً.'});
+      if (mounted) { setState(() { _loading = false; _error = 'تعذر تحميل إعدادات الشحن. حاول مجدداً.'; }); }
     }
   }
 
@@ -78,7 +78,7 @@ class _TopupScreenState extends State<TopupScreen> {
       setState(()=>_error='أدخل رقم عملية التحويل الظاهر في شام كاش.');
       return;
     }
-    setState(()=>{_busy=true,_error=null});
+    setState(() { _busy = true; _error = null; });
     try {
       await widget.authService.createTopup(
         mode:_tokensMode?'tokens':'amount',value:_input.toString(),
@@ -91,8 +91,8 @@ class _TopupScreenState extends State<TopupScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم إرسال طلب الشحن. ستضاف التوكنز بعد مراجعة المدير للتحويل.')));
       widget.onCompleted();
     } catch (_) {
-      if(mounted)setState(()=>_error='تعذر إرسال الطلب. ربما رقم التحويل مستخدم مسبقاً أو إعدادات الشحن غير متاحة.');
-    } finally { if(mounted)setState(()=>_busy=false); }
+      if (mounted) { setState(() => _error = 'تعذر إرسال الطلب. ربما رقم التحويل مستخدم مسبقاً أو إعدادات الشحن غير متاحة.'); }
+    } finally { if (mounted) { setState(() => _busy = false); } }
   }
 
   @override
@@ -116,7 +116,7 @@ class _TopupScreenState extends State<TopupScreen> {
                   ButtonSegment(value:false,label:Text('أحدد المبلغ')),
                 ],
                 selected:{_tokensMode},
-                onSelectionChanged:(v)=>setState(()=>{_tokensMode=v.first,_value.clear()}),
+                onSelectionChanged:(v)=>setState(() { _tokensMode = v.first; _value.clear(); }),
               ),
               const SizedBox(height:14),
               TextField(controller:_value,keyboardType:TextInputType.number,
