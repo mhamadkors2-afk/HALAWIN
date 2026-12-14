@@ -45,7 +45,11 @@ class _WalletConversionScreenState extends State<WalletConversionScreen>{
     if(amount>_wallet){
       setState(()=>_error='المبلغ المطلوب أكبر من رصيد محفظتك.');return;
     }
-    setState(()=>{_busy=true,_error=null,_message=null});
+    setState(() {
+      _busy = true;
+      _error = null;
+      _message = null;
+    });
     try{
       final key='wallet-convert-${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1<<32)}';
       final result=await widget.authService.convertWalletToTokens(amountSyp:amount.toString(),idempotencyKey:key);
