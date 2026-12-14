@@ -478,6 +478,35 @@ class AdminAuthService {
     }, options: _authOptions);
   }
 
+  Future<List<Map<String, dynamic>>> searchUsers({String query = '', String? status}) async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/users', queryParameters: {
+      if (query.trim().isNotEmpty) 'q': query.trim(),
+      if (status != null && status.isNotEmpty) 'status': status,
+    }, options: _authOptions);
+    final rows = (response.data as Map)['users'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> updateUserStatus({required String userId, required String status, required String reason}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/users/$userId/status', data: {
+      'status': status,
+      'reason': reason,
+    }, options: _authOptions);
+  }
+
+  Future<void> adjustUserTokens({required String userId, required int tokens, required String reason, required String idempotencyKey}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/tokens/adjust', data: {
+      'userId': userId,
+      'tokens': tokens,
+      'reason': reason,
+      'idempotencyKey': idempotencyKey,
+    }, options: _authOptions);
+  }
+
   Future<void> signOut() async {
     _cookie = null;
     _jwt = null;
