@@ -43,7 +43,7 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _signOut() async {
     await widget.authService.signOut();
-    if(mounted)setState(()=>{_authenticated=false,_profileCompleted=false,_showLogin=false});
+    if (mounted) { setState(() { _authenticated = false; _profileCompleted = false; _showLogin = false; }); }
   }
 
   @override
