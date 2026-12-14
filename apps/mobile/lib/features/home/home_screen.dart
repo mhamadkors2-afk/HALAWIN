@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/auth/neon_auth_service.dart';
+import '../../core/auth/supabase_auth_service.dart';
 import '../../core/widgets/halawin_emblem.dart';
 import 'topup_screen.dart';
 import 'wheel_screen.dart';
@@ -27,7 +27,7 @@ class HomeScreen extends StatefulWidget {
     this.onSignOut,
   });
 
-  final NeonAuthService? authService;
+  final SupabaseAuthService? authService;
   final Future<void> Function()? onSignOut;
 
   @override
