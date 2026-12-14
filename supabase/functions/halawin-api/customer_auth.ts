@@ -2093,6 +2093,39 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     } finally { client.release(); }
   });
 
+  routes.get('/api/v1/admin/radio/settings', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'content.manage')) return c.json({ error: 'forbidden' }, 403);
+    const result = await pool.query(
+      `SELECT enabled FROM public.feature_flags WHERE key='radio.enabled' LIMIT 1`,
+    );
+    return c.json({ enabled: result.rows[0]?.enabled !== false });
+  });
+
+  routes.put('/api/v1/admin/radio/settings', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'content.manage')) return c.json({ error: 'forbidden' }, 403);
+    const body = await c.req.json().catch(() => null) as any;
+    if (typeof body?.enabled !== 'boolean') return c.json({ error: 'validation_error' }, 400);
+    const result = await pool.query(
+      `INSERT INTO public.feature_flags(key,enabled,rollout_percent,description)
+       VALUES('radio.enabled',$1,100,'Global radio availability for HALAWIN users')
+       ON CONFLICT(key) DO UPDATE SET enabled=EXCLUDED.enabled,rollout_percent=100,
+         description=EXCLUDED.description,updated_at=now()
+       RETURNING enabled`,
+      [body.enabled],
+    );
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'radio.global_setting_updated','platform_feature','radio.enabled',$2::jsonb)`,
+      [actor,JSON.stringify({enabled:body.enabled})],
+    );
+    return c.json({ enabled: result.rows[0]?.enabled === true });
+  });
   routes.get('/api/v1/admin/radio/channels', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     const actor = await adminId(c, jwks, issuer);
