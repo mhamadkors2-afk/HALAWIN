@@ -222,7 +222,7 @@ function TopupsPanel() {
 
 
 type WheelSegmentDraft = {
-  code:string;label:string;prizeType:string;prizeValue:string;probabilityBps:string;inventoryId:string;isActive:boolean;
+  code:string;label:string;prizeType:string;prizeValue:string;probabilityBps:string;inventoryId:string;imageUrl:string;startsAt:string;endsAt:string;isActive:boolean;
 };
 
 function WheelAdminPanel() {
@@ -240,6 +240,7 @@ function WheelAdminPanel() {
   const [itemCost,setItemCost]=useState('0');
   const [itemValue,setItemValue]=useState('0');
   const [itemStock,setItemStock]=useState('');
+  const [itemImage,setItemImage]=useState('');
   const [funding,setFunding]=useState('admin');
   const [sponsor,setSponsor]=useState('');
   const [message,setMessage]=useState('');
@@ -286,13 +287,13 @@ function WheelAdminPanel() {
           code:itemCode,title:itemTitle,category:itemCategory,unitCostSyp:Number(itemCost),
           estimatedValueSyp:Number(itemValue),stockTotal:itemStock.trim()?Number(itemStock):null,
           stockRemaining:itemStock.trim()?Number(itemStock):0,fundingSource:funding,
-          sponsorName:sponsor.trim()||null,
+          sponsorName:sponsor.trim()||null,imageUrl:itemImage.trim()||null,
         }),
       });
       const data=await response.json() as {error?:string};
       if(!response.ok)throw new Error(data.error??'تعذر إضافة الجائزة للمخزون.');
       setError(false);setMessage('تمت إضافة الجائزة إلى المخزون.');
-      setItemCode('');setItemTitle('');setItemCost('0');setItemValue('0');setItemStock('');setSponsor('');
+      setItemCode('');setItemTitle('');setItemCost('0');setItemValue('0');setItemStock('');setItemImage('');setSponsor('');
       await refresh();
     }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر إضافة الجائزة.');}
     finally{setBusy(false);}
@@ -309,6 +310,9 @@ function WheelAdminPanel() {
         method:'POST',headers,body:JSON.stringify({notes:'إصدار احتمالات أنشأته الإدارة',segments:segments.map(s=>({
           ...s,prizeValue:Number(s.prizeValue),probabilityBps:Number(s.probabilityBps),
           inventoryId:s.prizeType==='PHYSICAL'?s.inventoryId:null,
+          imageUrl:s.imageUrl.trim()||null,
+          startsAt:s.startsAt?new Date(s.startsAt).toISOString():null,
+          endsAt:s.endsAt?new Date(s.endsAt).toISOString():null,
         }))}),
       });
       const data=await response.json() as {error?:string;version?:{id:string;version_number:number}};
@@ -387,6 +391,7 @@ function WheelAdminPanel() {
             <div><label>تكلفة الوحدة على الإدارة (ل.س)</label><input type="number" min="0" value={itemCost} onChange={e=>setItemCost(e.target.value)}/></div>
             <div><label>القيمة التقديرية (ل.س)</label><input type="number" min="0" value={itemValue} onChange={e=>setItemValue(e.target.value)}/></div>
           </div>
+          <label>رابط صورة الجائزة</label><input type="url" value={itemImage} onChange={e=>setItemImage(e.target.value)} placeholder="https://..."/>
           <label>المخزون الكلي (اتركه فارغاً لمخزون غير محدود)</label><input type="number" min="0" value={itemStock} onChange={e=>setItemStock(e.target.value)}/>
           <label>جهة التمويل</label><select value={funding} onChange={e=>setFunding(e.target.value)}><option value="admin">الإدارة</option><option value="sponsor">راعٍ خارجي</option><option value="shared">تمويل مشترك</option></select>
           {funding==='sponsor'&&<><label>اسم الراعي</label><input required value={sponsor} onChange={e=>setSponsor(e.target.value)}/></>}
@@ -408,10 +413,12 @@ function WheelAdminPanel() {
             <div><label>قيمة الجائزة</label><input type="number" min="0" value={segment.prizeValue} onChange={e=>updateSegment(index,'prizeValue',e.target.value)}/></div>
           </div>
           <label>الاحتمال (نقطة أساس من 10000)</label><input type="number" min="0" max="10000" value={segment.probabilityBps} onChange={e=>updateSegment(index,'probabilityBps',e.target.value)}/>
+          <label>رابط صورة الخانة (اختياري)</label><input type="url" value={segment.imageUrl} onChange={e=>updateSegment(index,'imageUrl',e.target.value)} placeholder="https://..."/>
+          <div className="form-grid"><div><label>بداية العرض (اختياري)</label><input type="datetime-local" value={segment.startsAt} onChange={e=>updateSegment(index,'startsAt',e.target.value)}/></div><div><label>نهاية العرض (اختياري)</label><input type="datetime-local" value={segment.endsAt} onChange={e=>updateSegment(index,'endsAt',e.target.value)}/></div></div>
           {segment.prizeType==='PHYSICAL'&&<><label>عنصر المخزون</label><select value={segment.inventoryId} onChange={e=>updateSegment(index,'inventoryId',e.target.value)}><option value="">اختر جائزة</option>{inventory.filter(i=>i.category==='physical').map(i=><option key={String(i.id)} value={String(i.id)}>{String(i.title)} • متاح {String(i.stock_remaining)}</option>)}</select></>}
         </div>)}</div>
         <div className="button-row">
-          <button type="button" className="secondary-button" onClick={()=>setSegments(s=>[...s,{code:`segment_${s.length+1}`,label:'',prizeType:'TOKENS',prizeValue:'1',probabilityBps:'0',inventoryId:'',isActive:true}])}>إضافة خانة</button>
+          <button type="button" className="secondary-button" onClick={()=>setSegments(s=>[...s,{code:`segment_${s.length+1}`,label:'',prizeType:'TOKENS',prizeValue:'1',probabilityBps:'0',inventoryId:'',imageUrl:'',startsAt:'',endsAt:'',isActive:true}])}>إضافة خانة</button>
           <span className="probability-total">المجموع: {segments.reduce((sum,s)=>sum+(Number(s.probabilityBps)||0),0)} / 10000</span>
         </div>
         <form className="admin-form" onSubmit={createVersion}><button className="primary-button" disabled={busy||segments.length<2}>حفظ إصدار احتمالات جديد</button></form>
