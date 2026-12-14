@@ -49,7 +49,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
 
   @override
   void dispose() {
-    _stopBroadcast(notify: false);
+    unawaited(_stopBroadcast(notify: true));
     super.dispose();
   }
 
