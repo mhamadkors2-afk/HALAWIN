@@ -1,0 +1,59 @@
+name: Deploy HALAWIN API to Neon
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the latest built API bundle
+        run: |
+          set -euo pipefail
+          curl -L --fail --silent --show-error \
+            "https://github.com/mhamadkors2-afk/HALAWIN/releases/download/android-latest/index.js" \
+            -o index.js
+          test -s index.js
+          zip -q halawin-api.zip index.js
+
+      - name: Deploy API bundle to Neon
+        id: deploy
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$NEON_API_KEY" || { echo "Missing repository secret NEON_API_KEY"; exit 1; }
+          response="$(curl -sS --fail-with-body -X POST \
+            "https://console.neon.tech/api/v2/projects/mute-glitter-47485937/branches/br-cold-king-bgfpvel2/functions/halawinapi/deployments" \
+            -H "Authorization: Bearer $NEON_API_KEY" \
+            -F "zip=@halawin-api.zip;type=application/zip" \
+            -F 'runtime=nodejs24')"
+          echo "$response"
+          deployment_id="$(echo "$response" | jq -r '.id // .deployment.id // empty')"
+          test -n "$deployment_id" || { echo "Deployment ID missing from Neon response"; exit 1; }
+          echo "deployment_id=$deployment_id" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for deployment and verify API
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            response="$(curl -sS --fail-with-body \
+              "https://console.neon.tech/api/v2/projects/mute-glitter-47485937/branches/br-cold-king-bgfpvel2/functions/halawinapi" \
+              -H "Authorization: Bearer $NEON_API_KEY")"
+            status="$(echo "$response" | jq -r '.current_deployment.status // .active_deployment.status // empty')"
+            echo "Neon deployment status: ${status:-unknown}"
+            if [ "$status" = "completed" ]; then break; fi
+            if [ "$status" = "failed" ]; then echo "$response"; exit 1; fi
+            sleep 5
+          done
+          test "${status:-}" = "completed" || { echo "Deployment did not complete in time"; exit 1; }
+          API_URL="https://br-cold-king-bgfpvel2-halawinapi.compute.c-9.eu-central-1.aws.neon.tech"
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 "$API_URL/health"
+          echo
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 "$API_URL/health/database"
+          echo
