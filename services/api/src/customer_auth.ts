@@ -2421,6 +2421,62 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
 
 
 
+
+  routes.get('/api/v1/admin/finance/summary', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'reports.read'))return c.json({error:'forbidden'},403);
+    const [topups,balances,subscriptions,market,prizes,ledger]=await Promise.all([
+      pool.query(
+        `SELECT count(*) FILTER(WHERE status='pending_review')::int AS pending_count,
+          count(*) FILTER(WHERE status='approved')::int AS approved_count,
+          COALESCE(sum(payable_amount_syp) FILTER(WHERE status='approved'),0)::text AS approved_syp,
+          COALESCE(sum(tokens_to_credit) FILTER(WHERE status='approved' AND credit_unit_code='TOKENS'),0)::text AS approved_tokens
+         FROM public.token_topup_orders`,
+      ),
+      pool.query(
+        `SELECT unit_code,COALESCE(sum(balance),0)::text AS total_balance
+         FROM public.ledger_account_balances WHERE account_kind='user'
+         GROUP BY unit_code`,
+      ),
+      pool.query(
+        `SELECT count(*) FILTER(WHERE status='active' AND ends_at>now())::int AS active_count,
+          COALESCE(sum(token_cost) FILTER(WHERE status IN ('active','expired','cancelled')),0)::text AS token_value
+         FROM public.user_subscriptions`,
+      ),
+      pool.query(
+        `SELECT count(*) FILTER(WHERE status='pending_review')::int AS pending_count,
+          count(*) FILTER(WHERE status='delivered')::int AS delivered_count,
+          COALESCE(sum(token_total) FILTER(WHERE status<>'cancelled'),0)::text AS tokens_spent
+         FROM public.market_orders`,
+      ),
+      pool.query(
+        `SELECT count(*) FILTER(WHERE c.status IN ('pending_review','approved','ready_for_delivery'))::int AS pending_claims,
+          COALESCE(sum(c.prize_value) FILTER(WHERE c.prize_type='CASH_REWARD' AND c.status IN ('pending_review','approved','ready_for_delivery')),0)::text AS cash_claims_value,
+          COALESCE(sum(i.unit_cost_syp * 1) FILTER(WHERE c.status='delivered' AND i.funding_source IN ('admin','shared')),0)::text AS delivered_unit_cost_total
+         FROM public.wheel_prize_claims c
+         LEFT JOIN public.wheel_prize_inventory i ON i.id=c.inventory_id`,
+      ),
+      pool.query(
+        `SELECT unit_code,transaction_type,count(*)::int AS transaction_count
+         FROM public.ledger_transactions WHERE status='posted'
+         GROUP BY unit_code,transaction_type ORDER BY unit_code,transaction_type`,
+      ),
+    ]);
+    const balanceMap:Record<string,string>={};
+    for(const row of balances.rows)balanceMap[row.unit_code]=row.total_balance;
+    return c.json({
+      cashInflow:{approvedTopupsSyp:topups.rows[0]?.approved_syp??'0',approvedTopupCount:topups.rows[0]?.approved_count??0,pendingTopupCount:topups.rows[0]?.pending_count??0},
+      tokenEconomy:{tokensIssuedFromTopups:topups.rows[0]?.approved_tokens??'0',outstandingTokens:balanceMap.TOKENS??'0',outstandingPoints:balanceMap.POINTS??'0',outstandingWalletSyp:balanceMap.WALLET??'0'},
+      subscriptions:{activeCount:subscriptions.rows[0]?.active_count??0,tokenValue:subscriptions.rows[0]?.token_value??'0'},
+      marketplace:{pendingOrders:market.rows[0]?.pending_count??0,deliveredOrders:market.rows[0]?.delivered_count??0,tokensSpent:market.rows[0]?.tokens_spent??'0'},
+      prizes:{pendingClaims:prizes.rows[0]?.pending_claims??0,pendingCashClaimsSyp:prizes.rows[0]?.cash_claims_value??'0',deliveredAdminUnitCostSyp:prizes.rows[0]?.delivered_unit_cost_total??'0'},
+      ledgerActivity:ledger.rows,
+      accountingNote:'هذه مؤشرات تدفق وأرصدة داخلية. لا تمثل صافي الربح؛ لا توجد بعد محاسبة مكتملة للرعايات والتكاليف التشغيلية والضرائب ورسوم التحويل.',
+    });
+  });
+
   // Admin user directory and account status controls.
   routes.get('/api/v1/admin/users', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
