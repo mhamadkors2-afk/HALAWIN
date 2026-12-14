@@ -960,7 +960,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
       }
 
       let claim:any=null;
-      if(['PHYSICAL','COUPON','SUBSCRIPTION'].includes(prizeType)){
+      if(['CASH_REWARD','PHYSICAL','COUPON','SUBSCRIPTION'].includes(prizeType)){
         const claimCode=randomBytes(8).toString('hex').toUpperCase();
         const claimResult=await client.query(
           `INSERT INTO public.wheel_prize_claims
