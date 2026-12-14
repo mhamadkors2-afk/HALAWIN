@@ -323,8 +323,8 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const userId=await verifyCustomer(c,pool);
     if(!userId)return c.json({error:'unauthorized'},401);
     const body=await c.req.json().catch(()=>null) as any;
-    const displayName=typeof body?.displayName==='string'?body.displayName.trim().replace(/\\s+/g,' '):'';
-    if(displayName.length<2||displayName.length>40||/[<>\\u0000-\\u001f]/.test(displayName)){
+    const displayName=typeof body?.displayName==='string'?body.displayName.trim().replace(/\s+/g,' '):'';
+    if(displayName.length<2||displayName.length>40||/[<>\u0000-\u001f]/.test(displayName)){
       return c.json({error:'invalid_display_name'},400);
     }
     const result=await pool.query(
