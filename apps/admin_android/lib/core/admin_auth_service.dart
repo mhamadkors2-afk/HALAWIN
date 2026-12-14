@@ -248,6 +248,17 @@ class AdminAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<bool> getRadioEnabled() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/radio/settings', options: _authOptions);
+    return (response.data as Map)['enabled'] != false;
+  }
+
+  Future<void> setRadioEnabled(bool enabled) async {
+    await initialize();
+    await _api.put('/api/v1/admin/radio/settings', data: {'enabled': enabled}, options: _authOptions);
+  }
+
   Future<List<Map<String, dynamic>>> getRadioChannels() async {
     await initialize();
     final response = await _api.get('/api/v1/admin/radio/channels', options: _authOptions);
