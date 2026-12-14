@@ -275,6 +275,22 @@ class NeonAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> getLiveRoom() async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/live-room', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<void> postLiveComment(String body) async {
+    await initialize();
+    await _apiDio!.post('/api/v1/live-room/comments', data: {'body': body}, options: _authOptions);
+  }
+
+  Future<void> sendLiveReaction(String reactionCode) async {
+    await initialize();
+    await _apiDio!.post('/api/v1/live-room/reactions', data: {'reactionCode': reactionCode}, options: _authOptions);
+  }
+
   Future<void> signOut() async {
     await initialize();
     try {
