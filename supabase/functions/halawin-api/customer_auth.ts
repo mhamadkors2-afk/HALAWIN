@@ -1963,7 +1963,8 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const since = afterRaw
       ? new Date(Math.max(Date.parse(afterRaw), Date.parse(String(startedAt)))).toISOString()
       : startedAt;
-    const nextCursor = new Date().toISOString();
+    const cursorResult = await pool.query('SELECT clock_timestamp() AS cursor');
+    const nextCursor = cursorResult.rows[0].cursor;
     const [comments, gifts, reactions] = await Promise.all([
       pool.query(
         `SELECT c.id,c.body,c.moderation_status,c.created_at,p.display_name,p.public_id,
