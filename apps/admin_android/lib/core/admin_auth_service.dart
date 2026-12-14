@@ -507,6 +507,12 @@ class AdminAuthService {
     }, options: _authOptions);
   }
 
+  Future<Map<String, dynamic>> getFinanceSummary() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/finance/summary', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<void> signOut() async {
     _cookie = null;
     _jwt = null;
