@@ -1162,12 +1162,14 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
       await client.query('BEGIN');
       if(versionId){
         const version=await client.query(
-          `SELECT v.id,COALESCE(SUM(s.probability_bps) FILTER(WHERE s.is_active),0)::int AS total,
-                  COUNT(s.id) FILTER(WHERE s.is_active)::int AS segments
-           FROM public.wheel_probability_versions v LEFT JOIN public.wheel_segments s ON s.version_id=v.id
-           WHERE v.id=$1::uuid GROUP BY v.id FOR UPDATE OF v`,[versionId],
+          'SELECT id FROM public.wheel_probability_versions WHERE id=$1::uuid FOR UPDATE',[versionId],
         );
-        if(version.rowCount!==1||version.rows[0].total!==10000||version.rows[0].segments<2){
+        const distribution=await client.query(
+          `SELECT COALESCE(SUM(probability_bps) FILTER(WHERE is_active),0)::int AS total,
+                  COUNT(*) FILTER(WHERE is_active)::int AS segments
+           FROM public.wheel_segments WHERE version_id=$1::uuid`,[versionId],
+        );
+        if(version.rowCount!==1||distribution.rows[0].total!==10000||distribution.rows[0].segments<2){
           await client.query('ROLLBACK');return c.json({error:'probabilities_must_total_10000'},400);
         }
         await client.query(
