@@ -176,14 +176,14 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
       createdUser = {id:result.rows[0].id as string,referral_code:result.rows[0].referral_code as string};
       if (referrerId) {
         await client.query(
-          \`INSERT INTO public.referrals(referrer_user_id,referred_user_id,referral_code)
-           VALUES($1::uuid,$2::uuid,$3)\`,
+          `INSERT INTO public.referrals(referrer_user_id,referred_user_id,referral_code)
+           VALUES($1::uuid,$2::uuid,$3)`,
           [referrerId,createdUser.id,referralCode],
         );
       }
       await client.query(
-        \`INSERT INTO public.audit_logs(actor_customer_user_id,action_code,target_type,target_id,metadata)
-         VALUES($1::uuid,'customer.registered','app_user',$1,$2::jsonb)\`,
+        `INSERT INTO public.audit_logs(actor_customer_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'customer.registered','app_user',$1,$2::jsonb)`,
         [createdUser.id,JSON.stringify({phone,referrerId,referralCode:createdUser.referral_code})],
       );
       await client.query('COMMIT');
