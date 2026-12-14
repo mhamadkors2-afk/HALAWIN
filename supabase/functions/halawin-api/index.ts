@@ -62,9 +62,12 @@ app.get('/api/v1/public/overview', async (c) => {
          FROM public.live_rooms WHERE code = 'main' LIMIT 1`,
       ),
       pool.query(
-        `SELECT code, title, description, stream_url, is_active, sort_order
-         FROM public.radio_channels WHERE is_active = true AND stream_url IS NOT NULL
-         ORDER BY sort_order, title`,
+        `SELECT id,code,title,description,stream_url,is_active,sort_order
+         FROM public.radio_channels ch
+         WHERE is_active=true AND (stream_url IS NOT NULL OR EXISTS (
+           SELECT 1 FROM public.radio_tracks t WHERE t.channel_id=ch.id AND t.is_active=true
+         ))
+         ORDER BY sort_order,title`,
       ),
       pool.query(
         `SELECT p.id,p.title,p.host_name,p.description,p.starts_at,p.ends_at,ch.title AS channel_title
@@ -96,9 +99,22 @@ app.get('/api/v1/public/overview', async (c) => {
          ORDER BY sort_order, title`,
       ),
     ]);
+    const radioTracks = await pool.query(
+      `SELECT t.id,t.channel_id,ch.code AS channel_code,t.title,t.mime_type,t.duration_seconds,t.sort_order,
+              t.created_at,
+              concat(rtrim($1::text,'/'),'/storage/v1/object/public/radio-audio/',
+                (SELECT string_agg(encode(convert_to(part,'UTF8'),'escape'),'/' ORDER BY ord)
+                 FROM unnest(string_to_array(t.object_key,'/')) WITH ORDINALITY AS p(part,ord))) AS public_url
+       FROM public.radio_tracks t
+       JOIN public.radio_channels ch ON ch.id=t.channel_id
+       WHERE t.is_active=true AND ch.is_active=true
+       ORDER BY ch.sort_order,t.sort_order,t.created_at,t.id`,
+      [Deno.env.get('SUPABASE_URL') ?? ''],
+    );
     return c.json({
       room: room.rows[0] ?? null,
       radio: radio.rows,
+      radioTracks: radioTracks.rows,
       radioPrograms: radioPrograms.rows,
       contests: contests.rows,
       quizzes: quizzes.rows,
