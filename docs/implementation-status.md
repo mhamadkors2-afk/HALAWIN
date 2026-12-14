@@ -17,7 +17,8 @@ Last updated: 2026-12-14
 - [x] Ledger debit/credit invariants and immutable posted entries.
 - [x] Wheel probability versioning, spin history, free-spin grants, inventory, and prize claims tables.
 - [x] Safe initial state: no customer accounts, no configured token price, Sham Cash top-ups disabled, wheel disabled, no prize inventory, and no active probability version.
-- [ ] Referral, subscription, token marketplace, sponsor/ad campaign, and full financial-reporting schemas and workflows.
+- [x] Referral codes, attribution, user referral dashboard, configurable rewards, and manual approval with transactional token/free-spin issuance.
+- [ ] Subscription, token marketplace, sponsor/ad campaign, and full financial-reporting schemas and workflows.
 - [x] Cash-prize claims with manual administrator approval and payout-proof reference; no automatic payout.
 
 ## Current economy behavior
