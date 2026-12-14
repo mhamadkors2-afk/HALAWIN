@@ -4,6 +4,7 @@ import '../../core/auth/neon_auth_service.dart';
 import '../../core/widgets/halawin_emblem.dart';
 import 'topup_screen.dart';
 import 'wheel_screen.dart';
+import 'wallet_conversion_screen.dart';
 
 class HalawinPalette {
   static const Color plum = Color(0xFF7548E8);
@@ -108,6 +109,17 @@ class _HomeScreenState extends State<HomeScreen> {
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => TopupScreen(
         authService: widget.authService!,
+        onCompleted: _loadAccount,
+      ),
+    ));
+  }
+
+  Future<void> _openWalletConversion() async {
+    if (widget.authService == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => WalletConversionScreen(
+        authService: widget.authService!,
+        walletBalance: _balance('WALLET'),
         onCompleted: _loadAccount,
       ),
     ));
@@ -241,6 +253,13 @@ class _HomeScreenState extends State<HomeScreen> {
           _balanceCard('توكنز المنصة', _balance('TOKENS'), Icons.token_rounded, wide: true),
           const SizedBox(height: 10),
           _balanceCard('رصيد المحفظة (ل.س)', _balance('WALLET'), Icons.account_balance_wallet_rounded, wide: true),
+          const SizedBox(height: 12),
+          SizedBox(width:double.infinity,child:OutlinedButton.icon(
+            onPressed:_openWalletConversion,
+            icon:const Icon(Icons.currency_exchange_rounded),
+            label:const Text('تحويل رصيد المحفظة إلى توكنز'),
+            style:OutlinedButton.styleFrom(padding:const EdgeInsets.symmetric(vertical:13)),
+          )),
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
