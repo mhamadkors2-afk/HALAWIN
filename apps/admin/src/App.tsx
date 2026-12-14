@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { authClient, getAuthJWT } from './auth';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'https://br-cold-king-bgfpvel2-halawinapi.compute.c-9.eu-central-1.aws.neon.tech';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'https://etiyqwwqyvhchyvdneme.supabase.co/functions/v1/halawin-api';
 
 const sections = [
   { label: 'الرئيسية', icon: LayoutDashboard },
