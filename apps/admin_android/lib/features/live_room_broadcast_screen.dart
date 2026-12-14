@@ -191,47 +191,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('البث الصوتي المباشر')),
-      body: ListView(padding: const EdgeInsets.all(18), children: [
-        Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(children: [
-          Icon(_broadcasting ? Icons.mic_rounded : Icons.mic_off_rounded, size: 54,
-            color: _broadcasting ? const Color(0xFF21D4C2) : Theme.of(context).colorScheme.onSurfaceVariant),
-          const SizedBox(height: 12),
-          Text(_broadcasting ? 'أنت تبث الآن من ميكروفون الجهاز' : 'البث غير نشط',
-            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
-          const SizedBox(height: 6),
-          Text('المستمعون المتصلون: ${_peers.length} / 8'),
-          const SizedBox(height: 16),
-          if (!_broadcasting)
-            FilledButton.icon(
-              onPressed: _starting ? null : _startBroadcast,
-              icon: const Icon(Icons.mic_rounded),
-              label: Text(_starting ? 'جارٍ تشغيل الميكروفون...' : 'بدء البث من هذا الجهاز'),
-            )
-          else
-            FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: Colors.red),
-              onPressed: () => _stopBroadcast(),
-              icon: const Icon(Icons.stop_circle_outlined),
-              label: const Text('إيقاف البث'),
-            ),
-        ]))),
-        if (_error != null) Card(
-          color: Theme.of(context).colorScheme.errorContainer,
-          child: Padding(padding: const EdgeInsets.all(14), child: Text(_error!)),
-        ),
-        const SizedBox(height: 10),
-        const Text(
-          'وضع اختبار مجاني: الصوت ينتقل مباشرة بين جهاز الإدارة وأجهزة المستمعين عبر WebRTC مع خادم STUN عام. لا يوجد خادم TURN مدفوع؛ لذلك قد تفشل بعض الشبكات المقيدة، كما أن هذا النمط مناسب لاختبار محدود وليس لبث جماهيري واسع.',
-          style: TextStyle(fontSize: 12, height: 1.5),
-        ),
-      ]),
-    );
-  }
-}  bool _muted = false;
+  bool _muted = false;
 
   void _toggleMute() {
     final tracks = _microphone?.getAudioTracks() ?? [];
@@ -313,7 +273,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
                     label: Text(_starting ? 'جارٍ تهيئة الميكروفون...' : 'بدء البث الصوتي'),
                   ),
                 )
-              else ...[
+              else
                 Row(children: [
                   Expanded(child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white38), padding: const EdgeInsets.symmetric(vertical: 13)),
@@ -329,7 +289,6 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
                     label: const Text('إنهاء البث'),
                   )),
                 ]),
-              ],
             ]),
           ),
           const SizedBox(height: 16),
