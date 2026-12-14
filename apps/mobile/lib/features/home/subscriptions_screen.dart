@@ -62,7 +62,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen>{
       setState(()=>_message='تم تفعيل اشتراك ${plan['title']}. اللفات الإضافية: ${result['freeSpinsGranted']??plan['free_spins']??0}.');
       widget.onBalancesChanged();
       await _load();
-    }catch(error){
+    }catch(_){
       if(mounted)setState(()=>_error='تعذر تفعيل الاشتراك. تحقق من رصيد التوكنز أو حالة الباقة.');
     }finally{
       if(mounted)setState(()=>_busy=false);
