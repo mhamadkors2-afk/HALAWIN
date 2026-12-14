@@ -58,7 +58,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } on DioException catch (error) {
       final data = error.response?.data;
       final code = data is Map ? data['error'] : null;
-      final message = switch (code) {
+      var message = switch (code) {
         'phone_already_registered' => 'رقم الهاتف مسجل مسبقاً. سجّل الدخول بدلاً من إنشاء حساب جديد.',
         'invalid_referral_code' => 'رمز الإحالة غير صحيح. اتركه فارغاً أو تحقق منه.',
         'invalid_credentials' => 'رقم الهاتف أو كلمة المرور غير صحيحة.',
@@ -66,8 +66,15 @@ class _LoginScreenState extends State<LoginScreen> {
         'validation_error' => data is Map && data['message'] is String
             ? data['message'] as String
             : 'تحقق من رقم الهاتف وكلمة المرور.',
-        _ => 'تعذر إكمال العملية (HTTP ${error.response?.statusCode ?? 'غير معروف'}). رمز الخطأ: ${code ?? 'غير متاح'}',
+        _ => error.response != null
+            ? 'رفض الخادم الطلب (HTTP ${error.response?.statusCode}). رمز الخطأ: ${code ?? 'غير متاح'}'
+            : 'انقطع الاتصال قبل استلام رد من الخادم. نوع الخطأ: ${error.type.name}'
+              '${error.error == null ? '' : '؛ السبب التقني: ${error.error.runtimeType}'}',
       };
+      if (error.response == null) {
+        final probe = await widget.authService.probeApi();
+        message = '$message\\n$probe';
+      }
       if (mounted) {
         setState(() {
           _message = message;
