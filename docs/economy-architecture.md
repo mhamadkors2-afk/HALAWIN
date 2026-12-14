@@ -53,7 +53,7 @@ User-facing balance totals are derived from the ledger balance view, not mutable
 - When a prize is unavailable, the server excludes it and normalizes the actual probabilities across remaining eligible segments; the public wheel endpoint returns those effective probabilities.
 - Free-spin grants, daily free spins, and paid token spins are separate sources.
 - Token costs and token/point/wallet prizes are posted to the ledger in the same transaction as the spin.
-- Physical, coupon, and subscription prizes create claim records with review and delivery states.
+- Physical, coupon, subscription, and cash prizes create claim records with review and delivery states. Cash prizes are manually disbursed outside the app; the administrator must enter a payment/delivery reference before marking the claim delivered. No cash is added to the user's wallet and no automatic payout occurs.
 
 Wallet-credit wheel prizes remain non-withdrawable. No external cash payout is performed.
 
