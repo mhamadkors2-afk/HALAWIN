@@ -74,7 +74,7 @@ jobs:
       - name: Build debug APK
         working-directory: apps/mobile
         run: flutter build apk --debug
-      - name: Build optimized release APKs
+      - name: Build optimized split release APKs
         working-directory: apps/mobile
         run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm
       - uses: actions/upload-artifact@v4
