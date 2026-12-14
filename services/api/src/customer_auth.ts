@@ -1103,6 +1103,165 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     return c.json({claims:result.rows});
   });
 
+  routes.get('/api/v1/admin/referrals',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'referrals.manage'))return c.json({error:'forbidden'},403);
+    const [settings,rows,summary]=await Promise.all([
+      pool.query('SELECT enabled,referrer_tokens::text,referred_tokens::text,referrer_free_spins,referred_free_spins,updated_at FROM public.referral_reward_settings WHERE id=1'),
+      pool.query(
+        `SELECT r.id,r.status,r.referral_code,r.created_at,r.qualified_at,r.review_note,
+                a.phone_e164 AS referrer_phone,ap.display_name AS referrer_name,
+                b.phone_e164 AS referred_phone,bp.display_name AS referred_name
+         FROM public.referrals r
+         JOIN public.app_users a ON a.id=r.referrer_user_id
+         JOIN public.app_users b ON b.id=r.referred_user_id
+         LEFT JOIN public.user_profiles ap ON ap.user_id=a.id
+         LEFT JOIN public.user_profiles bp ON bp.user_id=b.id
+         ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 300`,
+      ),
+      pool.query(`SELECT count(*)::text AS total,count(*) FILTER(WHERE status='pending')::text AS pending,
+        count(*) FILTER(WHERE status='qualified')::text AS qualified,
+        count(*) FILTER(WHERE status='rejected')::text AS rejected FROM public.referrals`),
+    ]);
+    return c.json({settings:settings.rows[0]??null,referrals:rows.rows,summary:summary.rows[0]??null});
+  });
+
+  routes.put('/api/v1/admin/referrals/settings',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'referrals.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const validWhole=(v:any,max=9007199254740991)=>Number.isSafeInteger(Number(v))&&Number(v)>=0&&Number(v)<=max;
+    if(typeof body?.enabled!=='boolean'||!validWhole(body.referrerTokens)||!validWhole(body.referredTokens)||
+       !validWhole(body.referrerFreeSpins,100)||!validWhole(body.referredFreeSpins,100)){
+      return c.json({error:'validation_error'},400);
+    }
+    const result=await pool.query(
+      `UPDATE public.referral_reward_settings
+       SET enabled=$1,referrer_tokens=$2::bigint,referred_tokens=$3::bigint,
+           referrer_free_spins=$4,referred_free_spins=$5,updated_by=$6::uuid,updated_at=now()
+       WHERE id=1
+       RETURNING enabled,referrer_tokens::text,referred_tokens::text,referrer_free_spins,referred_free_spins,updated_at`,
+      [body.enabled,String(body.referrerTokens),String(body.referredTokens),Number(body.referrerFreeSpins),Number(body.referredFreeSpins),actor],
+    );
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'referrals.settings_updated','referral_reward_settings','1',$2::jsonb)`,
+      [actor,JSON.stringify(result.rows[0])],
+    );
+    return c.json({settings:result.rows[0]});
+  });
+
+  routes.post('/api/v1/admin/referrals/:id/review',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'referrals.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as {action?:unknown;note?:unknown}|null;
+    if(!['approve','reject'].includes(String(body?.action))||
+       (body?.note!==undefined&&(typeof body.note!=='string'||body.note.length>500))||
+       !/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const found=await client.query('SELECT * FROM public.referrals WHERE id=$1::uuid FOR UPDATE',[c.req.param('id')]);
+      if(found.rowCount!==1){await client.query('ROLLBACK');return c.json({error:'referral_not_found'},404);}
+      const referral=found.rows[0];
+      if(referral.status!=='pending'){await client.query('ROLLBACK');return c.json({error:'referral_already_reviewed'},409);}
+      if(body?.action==='reject'){
+        await client.query(
+          `UPDATE public.referrals SET status='rejected',reviewed_by=$2::uuid,review_note=$3 WHERE id=$1::uuid`,
+          [referral.id,actor,body.note??null],
+        );
+        await client.query(
+          `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+           VALUES($1::uuid,'referrals.rejected','referral',$2,$3::jsonb)`,
+          [actor,referral.id,JSON.stringify({referrerUserId:referral.referrer_user_id,referredUserId:referral.referred_user_id,note:body.note??null})],
+        );
+        await client.query('COMMIT');
+        return c.json({success:true,status:'rejected'});
+      }
+      const settingsResult=await client.query('SELECT * FROM public.referral_reward_settings WHERE id=1 FOR UPDATE');
+      const settings=settingsResult.rows[0];
+      if(!settings?.enabled){await client.query('ROLLBACK');return c.json({error:'referral_rewards_disabled'},409);}
+      const tokenIssuer=await client.query(
+        `SELECT id FROM public.ledger_accounts WHERE unit_code='TOKENS' AND account_kind='system' AND account_code='tokens_issuance' FOR UPDATE`,
+      );
+      const recipients=[
+        {userId:referral.referrer_user_id,tokens:BigInt(String(settings.referrer_tokens)),spins:Number(settings.referrer_free_spins)},
+        {userId:referral.referred_user_id,tokens:BigInt(String(settings.referred_tokens)),spins:Number(settings.referred_free_spins)},
+      ];
+      for(const recipient of recipients){
+        if(recipient.tokens>0n){
+          if(!tokenIssuer.rows[0])throw new Error('token_issuance_account_missing');
+          await client.query(
+            `INSERT INTO public.ledger_accounts(owner_user_id,unit_code,account_kind)
+             VALUES($1::uuid,'TOKENS','user')
+             ON CONFLICT(owner_user_id,unit_code) WHERE owner_user_id IS NOT NULL DO NOTHING`,
+            [recipient.userId],
+          );
+          const userAccount=await client.query(
+            `SELECT id FROM public.ledger_accounts WHERE owner_user_id=$1::uuid AND unit_code='TOKENS' AND account_kind='user' FOR UPDATE`,
+            [recipient.userId],
+          );
+          const tx=await client.query(
+            `INSERT INTO public.ledger_transactions
+             (unit_code,transaction_type,source_type,source_id,idempotency_key,status,actor_user_id,metadata)
+             VALUES('TOKENS','referral_reward','referral',$1,$2,'draft',$3::uuid,$4::jsonb) RETURNING id`,
+            [referral.id,`referral:${referral.id}:${recipient.userId}:tokens`,actor,
+             JSON.stringify({referralId:referral.id,recipientUserId:recipient.userId,amount:recipient.tokens.toString()})],
+          );
+          await client.query(
+            `INSERT INTO public.ledger_entries(transaction_id,account_id,unit_code,side,amount)
+             VALUES($1::uuid,$2::uuid,'TOKENS','debit',$4::bigint),($1::uuid,$3::uuid,'TOKENS','credit',$4::bigint)`,
+            [tx.rows[0].id,tokenIssuer.rows[0].id,userAccount.rows[0].id,recipient.tokens.toString()],
+          );
+          await client.query("UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",[tx.rows[0].id]);
+          await client.query(
+            `INSERT INTO public.referral_reward_records(referral_id,user_id,reward_type,amount,ledger_transaction_id)
+             VALUES($1::uuid,$2::uuid,'TOKENS',$3::bigint,$4::uuid)`,
+            [referral.id,recipient.userId,recipient.tokens.toString(),tx.rows[0].id],
+          );
+        }
+        if(recipient.spins>0){
+          let firstSpinId:string|null=null;
+          for(let index=1;index<=recipient.spins;index++){
+            const grant=await client.query(
+              `INSERT INTO public.user_free_spins(user_id,source_type,source_id,granted_by)
+               VALUES($1::uuid,'referral',$2,$3::uuid) RETURNING id`,
+              [recipient.userId,`${referral.id}:${recipient.userId}:${index}`,actor],
+            );
+            if(index===1)firstSpinId=grant.rows[0].id as string;
+          }
+          await client.query(
+            `INSERT INTO public.referral_reward_records(referral_id,user_id,reward_type,amount,free_spin_id)
+             VALUES($1::uuid,$2::uuid,'FREE_SPIN',$3::bigint,$4::uuid)`,
+            [referral.id,recipient.userId,String(recipient.spins),firstSpinId],
+          );
+        }
+      }
+      await client.query(
+        `UPDATE public.referrals SET status='qualified',qualified_at=now(),reviewed_by=$2::uuid,review_note=$3
+         WHERE id=$1::uuid`,
+        [referral.id,actor,body.note??null],
+      );
+      await client.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'referrals.qualified','referral',$2,$3::jsonb)`,
+        [actor,referral.id,JSON.stringify({rewards:recipients.map(x=>({userId:x.userId,tokens:x.tokens.toString(),freeSpins:x.spins})),note:body.note??null})],
+      );
+      await client.query('COMMIT');
+      return c.json({success:true,status:'qualified',rewards:recipients.map(x=>({userId:x.userId,tokens:x.tokens.toString(),freeSpins:x.spins}))});
+    }catch(error){
+      await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Referral review failed',error);
+      return c.json({error:'referral_review_failed'},500);
+    }finally{client.release();}
+  });
+
   routes.get('/api/v1/admin/wheel',async(c)=>{
     if(!pool)return c.json({error:'service_not_configured'},503);
     const actor=await adminId(c,jwks,issuer);
