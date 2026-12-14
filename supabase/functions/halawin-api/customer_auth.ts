@@ -1870,6 +1870,68 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
 
 
   // Live room and radio administration.
+  routes.get('/api/v1/admin/notifications', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'content.manage')) return c.json({ error: 'forbidden' }, 403);
+    const result = await pool.query(
+      `SELECT n.id,n.notification_type,n.title,n.body,n.created_at,n.read_at,
+              p.display_name,p.public_id
+       FROM public.user_notifications n
+       LEFT JOIN public.user_profiles p ON p.user_id=n.user_id
+       ORDER BY n.created_at DESC LIMIT 100`,
+    );
+    return c.json({ notifications: result.rows });
+  });
+
+  routes.post('/api/v1/admin/notifications', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'content.manage')) return c.json({ error: 'forbidden' }, 403);
+    const body = await c.req.json().catch(() => null) as any;
+    const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    const message = typeof body?.body === 'string' ? body.body.trim() : '';
+    const audience = body?.audience === 'user' ? 'user' : body?.audience === 'all' ? 'all' : '';
+    const publicId = typeof body?.publicId === 'string' ? body.publicId.trim() : '';
+    const notificationType = typeof body?.notificationType === 'string' ? body.notificationType.trim() : 'announcement';
+    if (!title || title.length > 160 || message.length > 1000 || !audience ||
+        notificationType.length < 2 || notificationType.length > 60 ||
+        (audience === 'user' && !publicId)) {
+      return c.json({ error: 'validation_error' }, 400);
+    }
+    const payload = body?.payload && typeof body.payload === 'object' && !Array.isArray(body.payload)
+      ? JSON.stringify(body.payload) : '{}';
+    if (audience === 'user') {
+      const target = await pool.query('SELECT user_id FROM public.user_profiles WHERE public_id=$1 LIMIT 1', [publicId]);
+      if (!target.rows[0]) return c.json({ error: 'user_not_found' }, 404);
+      const inserted = await pool.query(
+        `INSERT INTO public.user_notifications(user_id,notification_type,title,body,payload)
+         VALUES($1::uuid,$2,$3,$4,$5::jsonb) RETURNING id`,
+        [target.rows[0].user_id,notificationType,title,message,payload],
+      );
+      await pool.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'notification.sent','user_notification',$2,$3::jsonb)`,
+        [actor,inserted.rows[0].id,JSON.stringify({audience,publicId,notificationType})],
+      );
+      return c.json({ success: true, sentCount: 1 }, 201);
+    }
+    const inserted = await pool.query(
+      `INSERT INTO public.user_notifications(user_id,notification_type,title,body,payload)
+       SELECT p.user_id,$1,$2,$3,$4::jsonb FROM public.user_profiles p
+       RETURNING id`,
+      [notificationType,title,message,payload],
+    );
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'notification.broadcast','user_notifications','all',$2::jsonb)`,
+      [actor,JSON.stringify({sentCount:inserted.rowCount??0,notificationType})],
+    );
+    return c.json({ success: true, sentCount: inserted.rowCount ?? 0 }, 201);
+  });
+
   routes.get('/api/v1/admin/live-room', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     const actor = await adminId(c, jwks, issuer);

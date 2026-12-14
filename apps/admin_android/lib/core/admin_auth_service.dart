@@ -164,6 +164,29 @@ class AdminAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> getAdminNotifications() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/notifications', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> sendNotification({
+    required String title,
+    required String body,
+    required String audience,
+    String? publicId,
+  }) async {
+    await initialize();
+    final response = await _api.post('/api/v1/admin/notifications', data: {
+      'title': title,
+      'body': body,
+      'audience': audience,
+      'notificationType': 'announcement',
+      if (publicId != null && publicId.trim().isNotEmpty) 'publicId': publicId.trim(),
+    }, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<Map<String, dynamic>> getLiveRoom() async {
     await initialize();
     final response = await _api.get('/api/v1/admin/live-room', options: _authOptions);

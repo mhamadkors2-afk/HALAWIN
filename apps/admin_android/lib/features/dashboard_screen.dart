@@ -6,7 +6,7 @@ import 'admin_economy_screen.dart';
 import 'market_admin_screen.dart';
 import 'content_admin_screen.dart';
 import 'user_admin_screen.dart';
-import 'finance_report_screen.dart';
+import 'finance_report_screen.dart';\nimport 'notifications_admin_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.auth, required this.onSignOut});
@@ -128,7 +128,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ('عجلة الجوائز', Icons.casino_outlined, 'الاحتمالات والمخزون والمطالبات'),
                 ('المسابقات والفعاليات', Icons.emoji_events_outlined, 'إدارة الحملات والأنشطة'),
                 ('المتجر والمخزون', Icons.storefront_outlined, 'إدارة المنتجات والمخزون والطلبات والتسليم'),
-                ('الراديو والغرفة', Icons.graphic_eq, 'إدارة البث والغرفة الرسمية'),
+                ('الراديو والغرفة', Icons.graphic_eq, 'إدارة البث والغرفة الرسمية'),\n                ('الإشعارات العائمة', Icons.notifications_active_outlined, 'إرسال إشعارات فورية للمستخدمين أو للجميع'),
                 ('الأمان والسجلات', Icons.security_outlined, 'الصلاحيات وسجل التدقيق'),
               ].map((item) => Card(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -147,11 +147,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                           ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => UserAdminScreen(auth: widget.auth)))
                                           : item.$1 == 'التقارير المالية'
                                               ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FinanceReportScreen(auth: widget.auth)))
-                                              : null,
+                                              : item.$1 == 'الإشعارات العائمة'
+                                                  ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => NotificationsAdminScreen(auth: widget.auth)))
+                                                  : null,
                   leading: Icon(item.$2, color: Theme.of(context).colorScheme.primary),
                   title: Text(item.$1, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(item.$3),
-                  trailing: Icon(item.$1 == 'الشحن والتوكنز' || item.$1 == 'الراديو والغرفة' || item.$1 == 'الإحالات والاشتراكات' || item.$1 == 'عجلة الجوائز' || item.$1 == 'المتجر والمخزون' || item.$1 == 'المسابقات والفعاليات' || item.$1 == 'المستخدمون' || item.$1 == 'التقارير المالية' ? Icons.chevron_left_rounded : Icons.lock_outline, size: 19),
+                  trailing: Icon(item.$1 == 'الشحن والتوكنز' || item.$1 == 'الراديو والغرفة' || item.$1 == 'الإحالات والاشتراكات' || item.$1 == 'عجلة الجوائز' || item.$1 == 'المتجر والمخزون' || item.$1 == 'المسابقات والفعاليات' || item.$1 == 'المستخدمون' || item.$1 == 'التقارير المالية' || item.$1 == 'الإشعارات العائمة' ? Icons.chevron_left_rounded : Icons.lock_outline, size: 19),
                 ),
               )),
             ],
