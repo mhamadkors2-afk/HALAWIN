@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/admin_auth_service.dart';
 import 'live_room_broadcast_screen.dart';
@@ -37,15 +38,22 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
   DateTime _programStart = DateTime.now().add(const Duration(hours: 1));
   DateTime _programEnd = DateTime.now().add(const Duration(hours: 2));
   bool _programPublished = false;
+  Timer? _activityTimer;
+  bool _activityLoading = false;
+  List<Map<String, dynamic>> _roomComments = [];
+  List<Map<String, dynamic>> _roomGifts = [];
 
   @override
   void initState() {
     super.initState();
     _refresh();
+    _refreshActivity();
+    _activityTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshActivity());
   }
 
   @override
   void dispose() {
+    _activityTimer?.cancel();
     _roomTitle.dispose();
     _roomDescription.dispose();
     _roomUrl.dispose();
@@ -57,6 +65,41 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
     _programHost.dispose();
     _programDescription.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshActivity() async {
+    if (_activityLoading) return;
+    _activityLoading = true;
+    try {
+      final data = await widget.auth.getLiveRoomActivity();
+      if (!mounted) return;
+      setState(() {
+        _roomComments = (data['comments'] is List)
+            ? (data['comments'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+            : [];
+        _roomGifts = (data['gifts'] is List)
+            ? (data['gifts'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+            : [];
+      });
+    } catch (_) {
+      // Activity refresh is intentionally silent; it must not block room controls.
+    } finally {
+      _activityLoading = false;
+    }
+  }
+
+  Future<void> _moderateComment(int id, String status) async {
+    try {
+      await widget.auth.moderateLiveRoomComment(commentId: id, status: status);
+      await _refreshActivity();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(status == 'visible' ? 'تم إظهار التعليق.' : status == 'hidden' ? 'تم إخفاء التعليق.' : 'تم حذف التعليق من العرض.'),
+        ));
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    }
   }
 
   Future<void> _refresh() async {
@@ -294,6 +337,85 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
                     ),
                   ]),
                 )),
+                const SizedBox(height: 22),
+                Row(children: [
+                  Expanded(child: _sectionTitle('نشاط الغرفة المباشر', 'التعليقات والهدايا الواردة تتحدث تلقائياً')),
+                  IconButton(
+                    tooltip: 'تحديث النشاط',
+                    onPressed: _activityLoading ? null : _refreshActivity,
+                    icon: const Icon(Icons.sync_rounded),
+                  ),
+                ]),
+                const SizedBox(height: 10),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Row(children: [
+                        const Icon(Icons.chat_bubble_rounded, color: Color(0xFF7548E8)),
+                        const SizedBox(width: 8),
+                        const Expanded(child: Text('التعليقات', style: TextStyle(fontWeight: FontWeight.w900))),
+                        Text('${_roomComments.length}', style: const TextStyle(fontWeight: FontWeight.w900)),
+                      ]),
+                      if (_roomComments.isEmpty)
+                        const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Text('لا توجد تعليقات حتى الآن.', textAlign: TextAlign.center))
+                      else
+                        ..._roomComments.take(12).map((comment) {
+                          final id = int.tryParse(comment['id']?.toString() ?? '');
+                          final status = comment['moderation_status']?.toString() ?? 'visible';
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              backgroundColor: const Color(0xFF7548E8).withValues(alpha: .12),
+                              child: const Icon(Icons.person_rounded, color: Color(0xFF7548E8)),
+                            ),
+                            title: Text(comment['display_name']?.toString() ?? 'عضو',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                            subtitle: Text(comment['body']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
+                            trailing: id == null ? null : PopupMenuButton<String>(
+                              tooltip: 'إشراف التعليق',
+                              onSelected: (value) => _moderateComment(id, value),
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(value: 'visible', child: Text('إظهار')),
+                                PopupMenuItem(value: 'hidden', child: Text('إخفاء')),
+                                PopupMenuItem(value: 'removed', child: Text('إزالة')),
+                              ],
+                              icon: Icon(status == 'visible' ? Icons.more_vert_rounded : Icons.visibility_off_rounded),
+                            ),
+                          );
+                        }),
+                      const Divider(height: 22),
+                      Row(children: [
+                        const Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFB547)),
+                        const SizedBox(width: 8),
+                        const Expanded(child: Text('الهدايا المرسلة', style: TextStyle(fontWeight: FontWeight.w900))),
+                        Text('${_roomGifts.length}', style: const TextStyle(fontWeight: FontWeight.w900)),
+                      ]),
+                      if (_roomGifts.isEmpty)
+                        const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Text('لم تُرسل هدايا بعد.', textAlign: TextAlign.center))
+                      else
+                        ..._roomGifts.take(10).map((gift) => ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const CircleAvatar(
+                            backgroundColor: Color(0x22FFB547),
+                            child: Icon(Icons.redeem_rounded, color: Color(0xFFFFB547)),
+                          ),
+                          title: Text('${gift['display_name'] ?? 'عضو'} • ${gift['gift_title'] ?? 'هدية'}',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                          subtitle: Text('${gift['quantity'] ?? 1} × ${gift['total_tokens'] ?? '0'} توكنز'),
+                        )),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TextButton.icon(
+                          onPressed: _activityLoading ? null : _refreshActivity,
+                          icon: const Icon(Icons.refresh_rounded, size: 17),
+                          label: const Text('تحديث النشاط'),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
                 const SizedBox(height: 22),
                 _sectionTitle('قنوات الراديو', 'أضف قنوات بث خارجية أو حدّث روابطها'),
                 const SizedBox(height: 10),
