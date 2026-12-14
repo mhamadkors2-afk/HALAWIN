@@ -55,6 +55,8 @@ app.get('/health/database', async (c) => {
 app.get('/api/v1/public/overview', async (c) => {
   if (!pool) return c.json({ error: 'service_not_configured' }, 503);
   try {
+    const radioSetting = await pool.query(`SELECT enabled FROM public.feature_flags WHERE key='radio.enabled' LIMIT 1`);
+    const radioEnabled = radioSetting.rows[0]?.enabled !== false;
     const [room, radio, radioPrograms, contests, quizzes, tasks, gifts] = await Promise.all([
       pool.query(
         `SELECT code, title, description, status, admin_only_publish, stream_url,
@@ -64,18 +66,20 @@ app.get('/api/v1/public/overview', async (c) => {
       pool.query(
         `SELECT id,code,title,description,stream_url,is_active,sort_order
          FROM public.radio_channels ch
-         WHERE is_active=true AND (stream_url IS NOT NULL OR EXISTS (
+         WHERE $1::boolean AND is_active=true AND (stream_url IS NOT NULL OR EXISTS (
            SELECT 1 FROM public.radio_tracks t WHERE t.channel_id=ch.id AND t.is_active=true
          ))
          ORDER BY sort_order,title`,
+        [radioEnabled],
       ),
       pool.query(
         `SELECT p.id,p.title,p.host_name,p.description,p.starts_at,p.ends_at,ch.title AS channel_title
          FROM public.radio_programs p
          JOIN public.radio_channels ch ON ch.id=p.channel_id
-         WHERE p.is_published=true AND ch.is_active=true
+         WHERE $1::boolean AND p.is_published=true AND ch.is_active=true
            AND p.ends_at > now() - interval '6 hours'
          ORDER BY p.starts_at LIMIT 50`,
+        [radioEnabled],
       ),
       pool.query(
         `SELECT id, title, description, status, starts_at, ends_at
@@ -107,12 +111,13 @@ app.get('/api/v1/public/overview', async (c) => {
                  FROM unnest(string_to_array(t.object_key,'/')) WITH ORDINALITY AS p(part,ord))) AS public_url
        FROM public.radio_tracks t
        JOIN public.radio_channels ch ON ch.id=t.channel_id
-       WHERE t.is_active=true AND ch.is_active=true
+       WHERE $2::boolean AND t.is_active=true AND ch.is_active=true
        ORDER BY ch.sort_order,t.sort_order,t.created_at,t.id`,
-      [Deno.env.get('SUPABASE_URL') ?? ''],
+      [Deno.env.get('SUPABASE_URL') ?? '', radioEnabled],
     );
     return c.json({
       room: room.rows[0] ?? null,
+      radioEnabled,
       radio: radio.rows,
       radioTracks: radioTracks.rows,
       radioPrograms: radioPrograms.rows,
