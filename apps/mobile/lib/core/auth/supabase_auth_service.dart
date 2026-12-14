@@ -111,6 +111,14 @@ class SupabaseAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> updateMyProfile({required String displayName}) async {
+    await initialize();
+    final response = await _apiDio!.put('/api/v1/me/profile', data: {
+      'displayName': displayName.trim(),
+    }, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<Map<String, dynamic>> getPublicOverview() async {
     await initialize();
     final response = await _apiDio!.get('/api/v1/public/overview');
