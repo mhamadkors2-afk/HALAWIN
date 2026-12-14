@@ -56,6 +56,43 @@ class AdminAuthService {
     await verifyAdmin();
   }
 
+  Future<void> signUpOwner({required String email, required String password}) async {
+    await initialize();
+    final response = await _auth.post(
+      '/sign-up/email',
+      data: {'email': email.trim(), 'password': password, 'name': 'HALAWIN Owner'},
+      options: Options(validateStatus: (status) => status != null && status < 500),
+    );
+    if (response.statusCode == null || response.statusCode! >= 400) {
+      final data = response.data;
+      final message = data is Map ? (data['message'] ?? data['error']) : null;
+      throw Exception(message?.toString() ?? 'تعذر إنشاء حساب المالك.');
+    }
+    // Managed Auth is configured to send an email verification OTP on signup.
+  }
+
+  Future<void> verifyOwnerEmail({required String email, required String otp}) async {
+    await initialize();
+    final response = await _auth.post(
+      '/email-otp/verify-email',
+      data: {'email': email.trim(), 'otp': otp.trim()},
+      options: Options(validateStatus: (status) => status != null && status < 500),
+    );
+    if (response.statusCode == null || response.statusCode! >= 400) {
+      final data = response.data;
+      final message = data is Map ? (data['message'] ?? data['error']) : null;
+      throw Exception(message?.toString() ?? 'رمز التحقق غير صحيح أو منتهي الصلاحية.');
+    }
+    final setCookies = response.headers.map['set-cookie'] ?? [];
+    if (setCookies.isNotEmpty) {
+      _cookie = setCookies.map((value) => value.split(';').first).join('; ');
+      await _storage.write(key: _cookieKey, value: _cookie);
+    }
+    await _loadJwt();
+    await _api.post('/api/v1/admin/bootstrap/claim-first-owner', options: _authOptions);
+    await verifyAdmin();
+  }
+
   Future<void> _loadJwt() async {
     if (_cookie == null || _cookie!.isEmpty) {
       throw Exception('لم يستلم التطبيق جلسة مصادقة صالحة من Neon Auth.');
