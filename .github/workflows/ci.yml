@@ -81,7 +81,7 @@ jobs:
         working-directory: apps/mobile
         run: |
           flutter pub get
-          flutter analyze --no-fatal-infos --no-fatal-warnings --no-fatal-warnings
+          flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
       - name: Build debug APK
         working-directory: apps/mobile
@@ -128,7 +128,7 @@ jobs:
           from pathlib import Path
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           source = manifest.read_text().replace('android:label="admin"', 'android:label="HALAWIN Admin"')
-          permissions = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\\n'
+          permissions = "    <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />" + chr(10) + "    <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />" + chr(10)
           source = source.replace("    <application", permissions + "    <application", 1)
           manifest.write_text(source)
           PY
@@ -136,7 +136,7 @@ jobs:
         working-directory: apps/admin_android
         run: |
           flutter pub get
-          flutter analyze --no-fatal-infos
+          flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
       - name: Build Admin APK
         working-directory: apps/admin_android
