@@ -69,7 +69,8 @@ jobs:
           flutter create --platforms=android --project-name=halawin --org=com.halawin /tmp/halawin_android
           mkdir -p android
           cp -R /tmp/halawin_android/android/. android/
-          sed -i '/<application/i\\    <uses-permission android:name="android.permission.RECORD_AUDIO" />\\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />' android/app/src/main/AndroidManifest.xml
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.RECORD_AUDIO" />' android/app/src/main/AndroidManifest.xml
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />' android/app/src/main/AndroidManifest.xml
       - name: Resolve packages and analyze
         working-directory: apps/mobile
         run: |
