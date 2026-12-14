@@ -309,10 +309,8 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
       if (tokens) amount = tokens * price;
     } else if (body?.mode === 'amount') {
       amount = positiveInt(body.amountSyp);
-      if (amount) {
-        creditUnit = 'WALLET';
-        walletAmount = amount;
-        tokens = 0n;
+      if (amount && amount % price === 0n) {
+        tokens = amount / price;
       }
     }
     if (tokens === null || amount === null || amount <= 0n || amount > 9007199254740991n) {
@@ -329,7 +327,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
                    wallet_amount_syp::text,exchange_rate_syp_per_token::text,created_at`,
         [userId,body.mode,body.mode==='amount'?amount.toString():null,body.mode==='tokens'?tokens.toString():null,
          price.toString(),amount.toString(),tokens.toString(),reference,
-         typeof body.note==='string'?body.note:null,creditUnit,walletAmount.toString()],
+         typeof body.note==='string'?body.note:null,'TOKENS','0'],
       );
       return c.json({ order: result.rows[0] }, 201);
     } catch (error) {
