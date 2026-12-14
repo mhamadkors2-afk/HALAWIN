@@ -292,10 +292,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
         (body?.note !== undefined && (typeof body.note !== 'string' || body.note.length > 500))) {
       return c.json({ error: 'validation_error' }, 400);
     }
-    const profile = await pool.query(
-      'SELECT profile_completed FROM public.app_users WHERE id=$1::uuid',
-      [userId],
-    );
+    const profile = await pool.query('SELECT profile_completed FROM public.app_users WHERE id=$1::uuid',[userId]);
     if (profile.rows[0]?.profile_completed !== true) return c.json({ error:'profile_incomplete' },403);
     const settings = await pool.query('SELECT price_syp_per_token,enabled FROM public.token_topup_settings WHERE id=1');
     const rawPrice = settings.rows[0]?.price_syp_per_token;
@@ -305,25 +302,34 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     const price = BigInt(String(rawPrice));
     let tokens: bigint | null = null;
     let amount: bigint | null = null;
+    let creditUnit = 'TOKENS';
+    let walletAmount = 0n;
     if (body?.mode === 'tokens') {
       tokens = positiveInt(body.tokens);
       if (tokens) amount = tokens * price;
     } else if (body?.mode === 'amount') {
       amount = positiveInt(body.amountSyp);
-      if (amount && amount % price === 0n) tokens = amount / price;
+      if (amount) {
+        creditUnit = 'WALLET';
+        walletAmount = amount;
+        tokens = 0n;
+      }
     }
-    if (!tokens || !amount || tokens <= 0n || amount > 9007199254740991n) {
-      return c.json({ error: 'amount_must_match_token_rate' }, 400);
+    if (!tokens || !amount || amount > 9007199254740991n) {
+      return c.json({ error: 'invalid_topup_amount' }, 400);
     }
     try {
       const result = await pool.query(
         `INSERT INTO public.token_topup_orders
          (user_id,request_mode,requested_amount_syp,requested_tokens,exchange_rate_syp_per_token,
-          payable_amount_syp,tokens_to_credit,unconverted_amount_syp,transfer_reference,user_note)
-         VALUES($1::uuid,$2,$3,$4,$5,$6,$7,0,$8,$9)
-         RETURNING id,status,payable_amount_syp::text,tokens_to_credit::text,exchange_rate_syp_per_token::text,created_at`,
+          payable_amount_syp,tokens_to_credit,unconverted_amount_syp,transfer_reference,user_note,
+          credit_unit_code,wallet_amount_syp)
+         VALUES($1::uuid,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11)
+         RETURNING id,status,credit_unit_code,payable_amount_syp::text,tokens_to_credit::text,
+                   wallet_amount_syp::text,exchange_rate_syp_per_token::text,created_at`,
         [userId,body.mode,body.mode==='amount'?amount.toString():null,body.mode==='tokens'?tokens.toString():null,
-         price.toString(),amount.toString(),tokens.toString(),reference,typeof body.note==='string'?body.note:null],
+         price.toString(),amount.toString(),tokens.toString(),reference,
+         typeof body.note==='string'?body.note:null,creditUnit,walletAmount.toString()],
       );
       return c.json({ order: result.rows[0] }, 201);
     } catch (error) {
@@ -333,12 +339,120 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     }
   });
 
+  routes.post('/api/v1/economy/wallet/convert', async (c) => {
+    if (!pool) return c.json({ error:'service_not_configured' },503);
+    const userId = await verifyCustomer(c,pool);
+    if (!userId) return c.json({ error:'unauthorized' },401);
+    const body = await c.req.json().catch(()=>null) as { amountSyp?:unknown; idempotencyKey?:unknown } | null;
+    const amount = positiveInt(body?.amountSyp);
+    const key = typeof body?.idempotencyKey==='string' ? body.idempotencyKey.trim() : '';
+    if (!amount || key.length<8 || key.length>160) return c.json({ error:'validation_error' },400);
+    const previous = await pool.query(
+      `SELECT wallet_amount_syp::text,tokens_credited::text,exchange_rate_syp_per_token::text
+       FROM public.wallet_token_conversions WHERE user_id=$1::uuid AND idempotency_key=$2`,
+      [userId,key],
+    );
+    if (previous.rowCount===1) return c.json({ success:true,conversion:previous.rows[0],replayed:true });
+    const settings = await pool.query('SELECT price_syp_per_token,enabled FROM public.token_topup_settings WHERE id=1');
+    const rawPrice=settings.rows[0]?.price_syp_per_token;
+    if (!settings.rows[0]?.enabled || rawPrice===null || rawPrice===undefined) return c.json({error:'conversion_unavailable'},409);
+    const rate=BigInt(String(rawPrice));
+    const tokens=amount/rate;
+    const debitAmount=tokens*rate;
+    if(tokens<=0n) return c.json({error:'amount_below_one_token'},400);
+    const client=await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO public.ledger_accounts(owner_user_id,unit_code,account_kind)
+         VALUES($1::uuid,'WALLET','user'),($1::uuid,'TOKENS','user')
+         ON CONFLICT(owner_user_id,unit_code) WHERE owner_user_id IS NOT NULL DO NOTHING`,
+        [userId],
+      );
+      const accountRows=await client.query(
+        `SELECT a.id,a.unit_code,b.balance::text AS balance
+         FROM public.ledger_accounts a JOIN public.ledger_account_balances b ON b.account_id=a.id
+         WHERE a.owner_user_id=$1::uuid AND a.unit_code IN ('WALLET','TOKENS')
+         FOR UPDATE OF a`,
+        [userId],
+      );
+      const wallet=accountRows.rows.find((row:any)=>row.unit_code==='WALLET');
+      const tokenAccount=accountRows.rows.find((row:any)=>row.unit_code==='TOKENS');
+      if(!wallet||!tokenAccount) throw new Error('wallet_accounts_missing');
+      const balance=BigInt(wallet.balance ?? '0');
+      if(balance<debitAmount) {
+        await client.query('ROLLBACK');
+        return c.json({error:'insufficient_wallet_balance',availableSyp:balance.toString()},409);
+      }
+      const reserve=await client.query(
+        `SELECT id FROM public.ledger_accounts WHERE account_kind='system' AND account_code='platform_reserve' AND unit_code='WALLET' FOR UPDATE`,
+      );
+      const issuance=await client.query(
+        `SELECT id FROM public.ledger_accounts WHERE account_kind='system' AND account_code='tokens_issuance' AND unit_code='TOKENS' FOR UPDATE`,
+      );
+      if(!reserve.rows[0]||!issuance.rows[0]) throw new Error('wallet_system_accounts_missing');
+      const conversionId=randomUUID();
+      const walletTx=await client.query(
+        `INSERT INTO public.ledger_transactions
+         (unit_code,transaction_type,source_type,source_id,idempotency_key,status,actor_customer_user_id,metadata)
+         VALUES('WALLET','wallet_to_tokens_debit','wallet_token_conversion',$1,$2,'draft',$3::uuid,$4::jsonb) RETURNING id`,
+        [conversionId,`wallet-convert:${key}:wallet`,userId,JSON.stringify({amountSyp:debitAmount.toString(),rate:rate.toString()})],
+      );
+      const tokenTx=await client.query(
+        `INSERT INTO public.ledger_transactions
+         (unit_code,transaction_type,source_type,source_id,idempotency_key,status,actor_customer_user_id,metadata)
+         VALUES('TOKENS','wallet_to_tokens_credit','wallet_token_conversion',$1,$2,'draft',$3::uuid,$4::jsonb) RETURNING id`,
+        [`${conversionId}:tokens`,`wallet-convert:${key}:tokens`,userId,JSON.stringify({tokens:tokens.toString(),rate:rate.toString()})],
+      );
+      await client.query(
+        `INSERT INTO public.ledger_entries(transaction_id,account_id,unit_code,side,amount)
+         VALUES($1::uuid,$2::uuid,'WALLET','debit',$4::bigint),($1::uuid,$3::uuid,'WALLET','credit',$4::bigint)`,
+        [walletTx.rows[0].id,wallet.id,reserve.rows[0].id,debitAmount.toString()],
+      );
+      await client.query(
+        `INSERT INTO public.ledger_entries(transaction_id,account_id,unit_code,side,amount)
+         VALUES($1::uuid,$2::uuid,'TOKENS','debit',$4::bigint),($1::uuid,$3::uuid,'TOKENS','credit',$4::bigint)`,
+        [tokenTx.rows[0].id,issuance.rows[0].id,tokenAccount.id,tokens.toString()],
+      );
+      await client.query("UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",[walletTx.rows[0].id]);
+      await client.query("UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",[tokenTx.rows[0].id]);
+      await client.query(
+        `INSERT INTO public.wallet_token_conversions
+         (id,user_id,wallet_amount_syp,exchange_rate_syp_per_token,tokens_credited,
+          wallet_ledger_transaction_id,token_ledger_transaction_id,idempotency_key)
+         VALUES($1::uuid,$2::uuid,$3::bigint,$4::bigint,$5::bigint,$6::uuid,$7::uuid,$8)`,
+        [conversionId,userId,debitAmount.toString(),rate.toString(),tokens.toString(),walletTx.rows[0].id,tokenTx.rows[0].id,key],
+      );
+      await client.query(
+        `INSERT INTO public.audit_logs(actor_customer_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'economy.wallet_converted','wallet_token_conversion',$2,$3::jsonb)`,
+        [userId,conversionId,JSON.stringify({walletAmountSyp:debitAmount.toString(),tokens:tokens.toString(),rate:rate.toString()})],
+      );
+      await client.query('COMMIT');
+      return c.json({success:true,conversion:{id:conversionId,wallet_amount_syp:debitAmount.toString(),
+        tokens_credited:tokens.toString(),exchange_rate_syp_per_token:rate.toString(),
+        remaining_wallet_syp:(balance-debitAmount).toString()}});
+    } catch(error) {
+      await client.query('ROLLBACK').catch(()=>undefined);
+      if((error as {code?:string})?.code==='23505') {
+        const replay=await pool.query(
+          `SELECT wallet_amount_syp::text,tokens_credited::text,exchange_rate_syp_per_token::text
+           FROM public.wallet_token_conversions WHERE user_id=$1::uuid AND idempotency_key=$2`,
+          [userId,key],
+        );
+        if(replay.rowCount===1)return c.json({success:true,conversion:replay.rows[0],replayed:true});
+      }
+      console.error('Wallet conversion failed',error);
+      return c.json({error:'wallet_conversion_failed'},500);
+    } finally { client.release(); }
+  });
+
   routes.get('/api/v1/economy/topups', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     const userId = await verifyCustomer(c, pool);
     if (!userId) return c.json({ error: 'unauthorized' }, 401);
     const result = await pool.query(
-      `SELECT id,request_mode,payable_amount_syp::text,tokens_to_credit::text,
+      `SELECT id,request_mode,credit_unit_code,payable_amount_syp::text,tokens_to_credit::text,wallet_amount_syp::text,
               exchange_rate_syp_per_token::text,transfer_reference,status,admin_note,created_at,reviewed_at
        FROM public.token_topup_orders WHERE user_id=$1::uuid ORDER BY created_at DESC LIMIT 50`,
       [userId],
@@ -373,7 +487,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     const status = c.req.query('status') || null;
     const result = await pool.query(
       `SELECT o.id,o.request_mode,o.requested_amount_syp::text,o.requested_tokens::text,
-              o.payable_amount_syp::text,o.tokens_to_credit::text,o.exchange_rate_syp_per_token::text,
+              o.payable_amount_syp::text,o.tokens_to_credit::text,o.wallet_amount_syp::text,o.credit_unit_code,o.exchange_rate_syp_per_token::text,
               o.transfer_reference,o.user_note,o.status,o.admin_note,o.created_at,o.reviewed_at,
               u.id AS user_id,u.phone_e164,p.display_name
        FROM public.token_topup_orders o JOIN public.app_users u ON u.id=o.user_id
@@ -417,31 +531,37 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
         await client.query('COMMIT');
         return c.json({ success: true, status: 'rejected' });
       }
+      const unitCode = order.credit_unit_code === 'WALLET' ? 'WALLET' : 'TOKENS';
+      const systemCode = unitCode === 'WALLET' ? 'platform_reserve' : 'tokens_issuance';
+      const creditAmount = unitCode === 'WALLET' ? String(order.wallet_amount_syp) : String(order.tokens_to_credit);
+      const txType = unitCode === 'WALLET' ? 'manual_wallet_topup' : 'manual_topup_credit';
       await client.query(
         `INSERT INTO public.ledger_accounts(owner_user_id,unit_code,account_kind)
-         VALUES($1::uuid,'TOKENS','user')
+         VALUES($1::uuid,$2,'user')
          ON CONFLICT(owner_user_id,unit_code) WHERE owner_user_id IS NOT NULL DO NOTHING`,
-        [order.user_id],
+        [order.user_id,unitCode],
       );
       const accounts = await client.query(
-        `SELECT id,account_kind FROM public.ledger_accounts WHERE unit_code='TOKENS' AND
-         ((owner_user_id=$1::uuid AND account_kind='user') OR (account_code='tokens_issuance' AND account_kind='system'))
-         FOR UPDATE`,[order.user_id],
+        `SELECT id,account_kind FROM public.ledger_accounts WHERE unit_code=$2 AND
+         ((owner_user_id=$1::uuid AND account_kind='user') OR (account_code=$3 AND account_kind='system'))
+         FOR UPDATE`,[order.user_id,unitCode,systemCode],
       );
       const userAccount = accounts.rows.find((row: any) => row.account_kind==='user');
       const issuance = accounts.rows.find((row: any) => row.account_kind==='system');
-      if (!userAccount || !issuance) throw new Error('token_accounts_missing');
+      if (!userAccount || !issuance) throw new Error('topup_ledger_accounts_missing');
       const tx = await client.query(
         `INSERT INTO public.ledger_transactions
          (unit_code,transaction_type,source_type,source_id,idempotency_key,status,actor_user_id,metadata)
-         VALUES('TOKENS','manual_topup_credit','token_topup_order',$1,$2,'draft',$3::uuid,$4::jsonb) RETURNING id`,
-        [order.id,`topup:${order.id}`,actor,JSON.stringify({transferReference:order.transfer_reference,
-          amountSyp:String(order.payable_amount_syp),rate:String(order.exchange_rate_syp_per_token)})],
+         VALUES($1,$2,'token_topup_order',$3,$4,'draft',$5::uuid,$6::jsonb) RETURNING id`,
+        [unitCode,txType,order.id,`topup:${order.id}`,actor,JSON.stringify({
+          transferReference:order.transfer_reference,amountSyp:String(order.payable_amount_syp),
+          rate:String(order.exchange_rate_syp_per_token),creditUnit:unitCode,
+        })],
       );
       await client.query(
         `INSERT INTO public.ledger_entries(transaction_id,account_id,unit_code,side,amount)
-         VALUES($1::uuid,$2::uuid,'TOKENS','debit',$4::bigint),($1::uuid,$3::uuid,'TOKENS','credit',$4::bigint)`,
-        [tx.rows[0].id,issuance.id,userAccount.id,String(order.tokens_to_credit)],
+         VALUES($1::uuid,$2::uuid,$4,'debit',$6::bigint),($1::uuid,$3::uuid,$4,'credit',$6::bigint)`,
+        [tx.rows[0].id,issuance.id,userAccount.id,unitCode,unitCode,creditAmount],
       );
       await client.query("UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",[tx.rows[0].id]);
       await client.query(
@@ -452,10 +572,10 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
       await client.query(
         `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
          VALUES($1::uuid,'economy.topup_approved','token_topup_order',$2,$3::jsonb)`,
-        [actor,order.id,JSON.stringify({userId:order.user_id,tokens:String(order.tokens_to_credit),ledgerTransactionId:tx.rows[0].id})],
+        [actor,order.id,JSON.stringify({userId:order.user_id,creditUnit:unitCode,creditedAmount:creditAmount,ledgerTransactionId:tx.rows[0].id})],
       );
       await client.query('COMMIT');
-      return c.json({ success:true,status:'approved',tokensCredited:String(order.tokens_to_credit) });
+      return c.json({ success:true,status:'approved',creditUnit:unitCode,creditedAmount:creditAmount });
     } catch (error) {
       await client.query('ROLLBACK').catch(()=>undefined);
       console.error('Topup review failed',error);
