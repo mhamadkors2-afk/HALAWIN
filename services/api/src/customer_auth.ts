@@ -2373,14 +2373,14 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
           WHERE is_active=true ORDER BY sort_order,title`),
       pool.query('SELECT contest_id,status FROM public.contest_entries WHERE user_id=$1::uuid',[userId]),
       pool.query('SELECT campaign_id,score,completed_at FROM public.quiz_attempts WHERE user_id=$1::uuid',[userId]),
-      pool.query('SELECT task_id,progress_value::text,completed_at,reward_transaction_id FROM public.user_task_progress WHERE user_id=$1::uuid',[userId]),
+      pool.query('SELECT task_id,progress_value::text,completed_at,reward_transaction_id,claimed_at FROM public.user_task_progress WHERE user_id=$1::uuid',[userId]),
     ]);
     return c.json({
       contests: contests.rows,
       quizzes: quizzes.rows.map((row:any) => ({...row,attempted:attempts.rows.some((a:any)=>a.campaign_id===row.id)})),
       tasks: tasks.rows.map((row:any) => {
         const p=progress.rows.find((x:any)=>x.task_id===row.id);
-        return {...row,progress:p?.progress_value??'0',claimed:Boolean(p?.reward_transaction_id)};
+        return {...row,progress:p?.progress_value??'0',claimed:Boolean(p?.claimed_at)};
       }),
       gifts: gifts.rows,
       contestEntries: entries.rows,
@@ -2548,8 +2548,8 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
         progress=BigInt(r.rows[0]?.count??'0');
       }
       const target=BigInt(String(task.target_value));
-      const existing=await client.query('SELECT id,reward_transaction_id FROM public.user_task_progress WHERE task_id=$1::uuid AND user_id=$2::uuid FOR UPDATE',[task.id,userId]);
-      if(existing.rows[0]?.reward_transaction_id){
+      const existing=await client.query('SELECT id,reward_transaction_id,claimed_at FROM public.user_task_progress WHERE task_id=$1::uuid AND user_id=$2::uuid FOR UPDATE',[task.id,userId]);
+      if(existing.rows[0]?.claimed_at){
         await client.query('ROLLBACK');return c.json({error:'task_already_claimed'},409);
       }
       if(progress<target){
@@ -2595,7 +2595,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
         );
         await client.query("UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",[transactionId]);
       }
-      await client.query('UPDATE public.user_task_progress SET reward_transaction_id=$2::uuid,completed_at=now(),updated_at=now() WHERE id=$1::uuid',[progressId,transactionId]);
+      await client.query('UPDATE public.user_task_progress SET reward_transaction_id=$2::uuid,claimed_at=now(),completed_at=now(),updated_at=now() WHERE id=$1::uuid',[progressId,transactionId]);
       await client.query('COMMIT');
       return c.json({success:true,progress:progress.toString(),rewardPoints:reward.toString(),transactionId});
     }catch(error){
