@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../core/auth/neon_auth_service.dart';
 
@@ -12,6 +14,14 @@ class LiveRoomScreen extends StatefulWidget {
 
 class _LiveRoomScreenState extends State<LiveRoomScreen> {
   final AudioPlayer _player = AudioPlayer();
+  final RTCVideoRenderer _renderer = RTCVideoRenderer();
+  RTCPeerConnection? _peer;
+  Timer? _signalTimer;
+  int _signalCursor = 0;
+  String? _adminId;
+  bool _rtcListening = false;
+  bool _rtcConnecting = false;
+  bool _pollingSignals = false;
   final _comment = TextEditingController();
   bool _loading = true;
   bool _busy = false;
@@ -24,6 +34,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   @override
   void initState() {
     super.initState();
+    _renderer.initialize();
     _refresh();
   }
 
@@ -31,6 +42,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   void dispose() {
     _comment.dispose();
     _player.dispose();
+    _signalTimer?.cancel();
+    unawaited(_stopWebRtcListen(notify: true));
+    _renderer.dispose();
     super.dispose();
   }
 
@@ -73,6 +87,130 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     } catch (e) {
       if (mounted) setState(() => _error = 'تعذر تشغيل البث: $e');
     }
+  }
+
+  Future<void> _startWebRtcListen() async {
+    if (_rtcConnecting || _rtcListening) return;
+    setState(() { _rtcConnecting = true; _error = null; });
+    try {
+      if (_room['status'] != 'live' || _room['admin_only_publish'] != true) {
+        throw Exception('الغرفة ليست في وضع البث المباشر للإدارة.');
+      }
+      final initial = await widget.auth.getLiveRoomSignals();
+      _signalCursor = (initial['cursor'] as num?)?.toInt() ?? 0;
+      await widget.auth.sendLiveRoomSignal(eventType: 'join', payload: {'client': 'flutter-android'});
+      if (!mounted) return;
+      setState(() => _rtcListening = true);
+      _signalTimer = Timer.periodic(const Duration(milliseconds: 900), (_) => _pollWebRtcSignals());
+      await _pollWebRtcSignals();
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      await _stopWebRtcListen(notify: false);
+    } finally {
+      if (mounted) setState(() => _rtcConnecting = false);
+    }
+  }
+
+  Future<void> _pollWebRtcSignals() async {
+    if (!_rtcListening || _pollingSignals) return;
+    _pollingSignals = true;
+    try {
+      final data = await widget.auth.getLiveRoomSignals(afterId: _signalCursor);
+      if (data['roomLive'] == false) {
+        await _stopWebRtcListen(notify: false);
+        if (mounted) setState(() => _error = 'انتهى البث الصوتي.');
+        return;
+      }
+      final signals = data['signals'];
+      if (signals is List) {
+        for (final raw in signals) {
+          if (raw is! Map) continue;
+          final id = (raw['id'] as num?)?.toInt() ?? 0;
+          if (id > _signalCursor) _signalCursor = id;
+          final sender = raw['sender_id']?.toString() ?? '';
+          final event = raw['event_type']?.toString() ?? '';
+          final payload = raw['payload'] is Map ? Map<String, dynamic>.from(raw['payload'] as Map) : <String, dynamic>{};
+          if (event == 'offer' && sender.isNotEmpty) {
+            await _answerOffer(sender, payload);
+          } else if (event == 'ice' && _peer != null) {
+            final candidate = payload['candidate']?.toString();
+            if (candidate != null) {
+              try {
+                await _peer!.addCandidate(RTCIceCandidate(
+                  candidate,
+                  payload['sdpMid']?.toString(),
+                  (payload['sdpMLineIndex'] as num?)?.toInt(),
+                ));
+              } catch (_) {}
+            }
+          } else if (event == 'leave') {
+            await _stopWebRtcListen(notify: false);
+            if (mounted) setState(() => _error = 'توقف البث من الإدارة.');
+            return;
+          }
+        }
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      _pollingSignals = false;
+    }
+  }
+
+  Future<void> _answerOffer(String adminId, Map<String, dynamic> payload) async {
+    final sdp = payload['sdp']?.toString();
+    if (sdp == null) return;
+    await _peer?.close();
+    await _peer?.dispose();
+    _adminId = adminId;
+    final peer = await createPeerConnection({
+      'iceServers': [{'urls': 'stun:stun.l.google.com:19302'}],
+      'sdpSemantics': 'unified-plan',
+    });
+    _peer = peer;
+    peer.onTrack = (event) {
+      if (event.streams.isNotEmpty) {
+        _renderer.srcObject = event.streams.first;
+        if (mounted) setState(() {});
+      }
+    };
+    peer.onIceCandidate = (candidate) {
+      if (candidate.candidate == null || candidate.candidate!.isEmpty) return;
+      unawaited(widget.auth.sendLiveRoomSignal(
+        eventType: 'ice',
+        targetId: adminId,
+        payload: {
+          'candidate': candidate.candidate,
+          'sdpMid': candidate.sdpMid,
+          'sdpMLineIndex': candidate.sdpMLineIndex,
+        },
+      ));
+    };
+    await peer.setRemoteDescription(RTCSessionDescription(sdp, payload['type']?.toString() ?? 'offer'));
+    final answer = await peer.createAnswer();
+    await peer.setLocalDescription(answer);
+    await widget.auth.sendLiveRoomSignal(
+      eventType: 'answer',
+      targetId: adminId,
+      payload: {'sdp': answer.sdp, 'type': answer.type},
+    );
+  }
+
+  Future<void> _stopWebRtcListen({bool notify = true}) async {
+    _signalTimer?.cancel();
+    _signalTimer = null;
+    if (notify && _rtcListening && _adminId != null) {
+      await widget.auth.sendLiveRoomSignal(eventType: 'leave', targetId: _adminId, payload: {}).catchError((_) {});
+    }
+    final peer = _peer;
+    _peer = null;
+    if (peer != null) {
+      await peer.close();
+      await peer.dispose();
+    }
+    _renderer.srcObject = null;
+    _adminId = null;
+    if (mounted) setState(() => _rtcListening = false);
   }
 
   Future<void> _sendComment() async {
@@ -153,10 +291,19 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             const SizedBox(height: 8),
             Text(_room['description']?.toString() ?? ''),
             const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: !live || (_room['stream_url']?.toString().isEmpty ?? true) ? null : _toggleAudio,
+            if (live && _room['admin_only_publish'] == true) FilledButton.icon(
+              onPressed: _rtcConnecting ? null : _rtcListening ? () => _stopWebRtcListen() : _startWebRtcListen,
+              icon: Icon(_rtcListening ? Icons.headset_off_rounded : Icons.headphones_rounded),
+              label: Text(_rtcConnecting ? 'جارٍ الاتصال...' : _rtcListening ? 'إيقاف الاستماع المباشر' : 'استمع إلى ميكروفون الإدارة مباشرة'),
+            ),
+            if (live && (_room['stream_url']?.toString().isNotEmpty ?? false)) OutlinedButton.icon(
+              onPressed: _toggleAudio,
               icon: Icon(_player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
-              label: Text(_player.playing ? 'إيقاف الاستماع مؤقتاً' : 'استمع إلى البث'),
+              label: Text(_player.playing ? 'إيقاف رابط البث مؤقتاً' : 'استمع إلى رابط البث'),
+            ),
+            Offstage(
+              offstage: true,
+              child: SizedBox(width: 1, height: 1, child: RTCVideoView(_renderer)),
             ),
           ]))),
           if (_error != null) Card(color: Theme.of(context).colorScheme.errorContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!))),
