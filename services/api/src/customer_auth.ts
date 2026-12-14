@@ -315,7 +315,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
         tokens = 0n;
       }
     }
-    if (!tokens || !amount || amount > 9007199254740991n) {
+    if (tokens === null || amount === null || amount <= 0n || amount > 9007199254740991n) {
       return c.json({ error: 'invalid_topup_amount' }, 400);
     }
     try {
