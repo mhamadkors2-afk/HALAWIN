@@ -452,6 +452,17 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     } finally { client.release(); }
   });
 
+  routes.get('/api/v1/admin/economy/topup-settings', async (c) => {
+    if (!pool) return c.json({ error:'service_not_configured' },503);
+    const actor = await adminId(c,jwks,issuer);
+    if (!actor) return c.json({ error:'unauthorized' },401);
+    if (!await can(pool,actor,'economy.settings')) return c.json({ error:'forbidden' },403);
+    const result = await pool.query(
+      'SELECT price_syp_per_token::text,sham_cash_instructions,sham_cash_payment_url,enabled,updated_at FROM public.token_topup_settings WHERE id=1',
+    );
+    return c.json({ settings:result.rows[0] ?? null });
+  });
+
   routes.put('/api/v1/admin/economy/topup-settings', async (c) => {
     if (!pool) return c.json({ error:'service_not_configured' },503);
     const actor = await adminId(c,jwks,issuer);
