@@ -52,6 +52,37 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
     }
   }
 
+  Future<void> _playChannel(Map<String, dynamic> channel, List<Map<String, dynamic>> tracks) async {
+    final title = channel['title']?.toString() ?? 'إذاعة HALAWIN';
+    final validTracks = tracks.where((track) {
+      final uri = Uri.tryParse(track['public_url']?.toString() ?? '');
+      return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+    }).toList();
+    if (validTracks.isEmpty) {
+      final url = channel['stream_url']?.toString() ?? '';
+      if (url.isNotEmpty) {
+        await _play(title, url);
+      } else if (mounted) {
+        setState(() => _error = 'لا توجد ملفات صوتية منشورة في هذه القناة بعد.');
+      }
+      return;
+    }
+    try {
+      setState(() { _error = null; _activeTitle = title; _activeUrl = 'playlist:${channel['code'] ?? ''}'; });
+      final source = ConcatenatingAudioSource(
+        children: validTracks.map((track) => AudioSource.uri(
+          Uri.parse(track['public_url'].toString()),
+          tag: track['title']?.toString() ?? title,
+        )).toList(),
+      );
+      await _player.setLoopMode(LoopMode.all);
+      await _player.setAudioSource(source);
+      await _player.play();
+    } catch (e) {
+      if (mounted) setState(() => _error = 'تعذر تشغيل قائمة الراديو: ${e.toString().replaceFirst('Exception: ', '')}');
+    }
+  }
+
   Future<void> _toggle() async {
     if (_player.playing) {
       await _player.pause();
@@ -81,6 +112,8 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
     final channels = (_overview['radio'] is List ? _overview['radio'] as List : const [])
         .whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
     final programs = (_overview['radioPrograms'] is List ? _overview['radioPrograms'] as List : const [])
+        .whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    final radioTracks = (_overview['radioTracks'] is List ? _overview['radioTracks'] as List : const [])
         .whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
 
     return Scaffold(
@@ -133,7 +166,7 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
             Text('قنوات الراديو', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
             if (_loading) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
             else if (channels.isEmpty)
-              const Card(child: Padding(padding: EdgeInsets.all(18), child: Text('لا توجد قناة بث مفعّلة حالياً. ستظهر القنوات هنا بعد إعداد رابط بث صالح من الإدارة.')))
+              const Card(child: Padding(padding: EdgeInsets.all(18), child: Text('لا توجد قناة بث مفعّلة حالياً. ستظهر القنوات هنا بعد إعدادها من الإدارة.')))
             else
               ...channels.map((channel) => Card(
                 margin: const EdgeInsets.only(top: 9),
@@ -143,7 +176,7 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
                   subtitle: Text(channel['description']?.toString() ?? 'إذاعة HALAWIN'),
                   trailing: IconButton(
                     tooltip: 'تشغيل القناة',
-                    onPressed: () => _play(channel['title'].toString(), channel['stream_url'].toString()),
+                    onPressed: () => _playChannel(channel, radioTracks.where((track) => track['channel_code']?.toString() == channel['code']?.toString()).toList()),
                     icon: const Icon(Icons.play_circle_fill_rounded, size: 34),
                   ),
                 ),
