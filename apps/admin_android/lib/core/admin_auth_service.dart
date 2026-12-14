@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 class AdminAuthService {
   static const authBaseUrl = 'https://ep-cool-hat-bgt0spae.neonauth.c-9.eu-central-1.aws.neon.tech/halawin/auth';
   static const apiBaseUrl = 'https://br-cold-king-bgfpvel2-halawinapi.compute.c-9.eu-central-1.aws.neon.tech';
+  static const authOrigin = 'https://ep-cool-hat-bgt0spae.neonauth.c-9.eu-central-1.aws.neon.tech';
   static const _cookieKey = 'halawin_admin_auth_cookie';
   static const _jwtKey = 'halawin_admin_jwt';
   static const _storage = FlutterSecureStorage();
@@ -12,7 +13,10 @@ class AdminAuthService {
     baseUrl: authBaseUrl,
     connectTimeout: const Duration(seconds: 15),
     receiveTimeout: const Duration(seconds: 20),
-    headers: {'Content-Type': 'application/json'},
+    headers: {
+      'Content-Type': 'application/json',
+      'Origin': authOrigin,
+    },
   ));
   final Dio _api = Dio(BaseOptions(
     baseUrl: apiBaseUrl,
@@ -33,7 +37,7 @@ class AdminAuthService {
     await initialize();
     final response = await _auth.post(
       '/sign-in/email',
-      data: {'email': email.trim(), 'password': password},
+      data: {'email': email.trim(), 'password': password, 'callbackURL': authBaseUrl},
       options: Options(validateStatus: (status) => status != null && status < 500),
     );
     if (response.statusCode == null || response.statusCode! >= 400) {
@@ -60,7 +64,7 @@ class AdminAuthService {
     await initialize();
     final response = await _auth.post(
       '/sign-up/email',
-      data: {'email': email.trim(), 'password': password, 'name': 'HALAWIN Owner'},
+      data: {'email': email.trim(), 'password': password, 'name': 'HALAWIN Owner', 'callbackURL': authBaseUrl},
       options: Options(validateStatus: (status) => status != null && status < 500),
     );
     if (response.statusCode == null || response.statusCode! >= 400) {
@@ -75,7 +79,7 @@ class AdminAuthService {
     await initialize();
     final response = await _auth.post(
       '/email-otp/verify-email',
-      data: {'email': email.trim(), 'otp': otp.trim()},
+      data: {'email': email.trim(), 'otp': otp.trim(), 'callbackURL': authBaseUrl},
       options: Options(validateStatus: (status) => status != null && status < 500),
     );
     if (response.statusCode == null || response.statusCode! >= 400) {
