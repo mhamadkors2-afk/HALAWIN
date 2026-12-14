@@ -11,6 +11,7 @@ const sections = [
   { label: 'الرئيسية', icon: LayoutDashboard },
   { label: 'المستخدمون', icon: Users },
   { label: 'طلبات الشحن والتوكنز', icon: CreditCard },
+  { label: 'عجلة الجوائز والمخزون', icon: Gift },
   { label: 'المحفظة والاقتصاد', icon: Wallet },
   { label: 'المكافآت والهدايا', icon: Gift },
   { label: 'المسابقات والفعاليات', icon: Activity },
@@ -219,6 +220,221 @@ function TopupsPanel() {
   );
 }
 
+
+type WheelSegmentDraft = {
+  code:string;label:string;prizeType:string;prizeValue:string;probabilityBps:string;inventoryId:string;isActive:boolean;
+};
+
+function WheelAdminPanel() {
+  const [config,setConfig]=useState<Record<string,unknown>>({});
+  const [inventory,setInventory]=useState<Array<Record<string,unknown>>>([]);
+  const [versions,setVersions]=useState<Array<Record<string,unknown>>>([]);
+  const [claims,setClaims]=useState<Array<Record<string,unknown>>>([]);
+  const [selectedVersion,setSelectedVersion]=useState('');
+  const [enabled,setEnabled]=useState(false);
+  const [tokenCost,setTokenCost]=useState('0');
+  const [dailyFree,setDailyFree]=useState('0');
+  const [segments,setSegments]=useState<WheelSegmentDraft[]>([]);
+  const [itemCode,setItemCode]=useState('');
+  const [itemTitle,setItemTitle]=useState('');
+  const [itemCategory,setItemCategory]=useState('physical');
+  const [itemCost,setItemCost]=useState('0');
+  const [itemValue,setItemValue]=useState('0');
+  const [itemStock,setItemStock]=useState('');
+  const [funding,setFunding]=useState('admin');
+  const [sponsor,setSponsor]=useState('');
+  const [message,setMessage]=useState('');
+  const [error,setError]=useState(false);
+  const [busy,setBusy]=useState(false);
+
+  const refresh=useCallback(async()=>{
+    setBusy(true);
+    try{
+      const headers=await authHeaders();
+      const [wheelRes,versionRes,claimsRes]=await Promise.all([
+        fetch(`${API_BASE}/api/v1/admin/wheel`,{headers}),
+        fetch(`${API_BASE}/api/v1/admin/wheel/versions`,{headers}),
+        fetch(`${API_BASE}/api/v1/admin/prize-claims`,{headers}),
+      ]);
+      for(const response of [wheelRes,versionRes,claimsRes]){
+        if(!response.ok)throw new Error(response.status===403?'لا تملك صلاحية إدارة العجلة والجوائز.':'تعذر تحميل بيانات العجلة.');
+      }
+      const wheel=await wheelRes.json() as {config:Record<string,unknown>;inventory:Array<Record<string,unknown>>};
+      const versionData=await versionRes.json() as {versions:Array<Record<string,unknown>>};
+      const claimData=await claimsRes.json() as {claims:Array<Record<string,unknown>>};
+      setConfig(wheel.config??{});
+      setInventory(wheel.inventory??[]);
+      setVersions(versionData.versions??[]);
+      setClaims(claimData.claims??[]);
+      setEnabled(Boolean(wheel.config?.enabled));
+      setTokenCost(String(wheel.config?.token_cost??'0'));
+      setDailyFree(String(wheel.config?.daily_free_spins??'0'));
+      setSelectedVersion(String(wheel.config?.current_version_id??''));
+    }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر تحميل إعدادات العجلة.');}
+    finally{setBusy(false);}
+  },[]);
+  useEffect(()=>{void refresh();},[refresh]);
+
+  function updateSegment(index:number,key:keyof WheelSegmentDraft,value:string|boolean){
+    setSegments(current=>current.map((segment,i)=>i===index?{...segment,[key]:value}:segment));
+  }
+
+  async function createInventory(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();setBusy(true);setMessage('');
+    try{
+      const headers=await authHeaders();
+      const response=await fetch(`${API_BASE}/api/v1/admin/wheel/inventory`,{
+        method:'POST',headers,body:JSON.stringify({
+          code:itemCode,title:itemTitle,category:itemCategory,unitCostSyp:Number(itemCost),
+          estimatedValueSyp:Number(itemValue),stockTotal:itemStock.trim()?Number(itemStock):null,
+          stockRemaining:itemStock.trim()?Number(itemStock):0,fundingSource:funding,
+          sponsorName:sponsor.trim()||null,
+        }),
+      });
+      const data=await response.json() as {error?:string};
+      if(!response.ok)throw new Error(data.error??'تعذر إضافة الجائزة للمخزون.');
+      setError(false);setMessage('تمت إضافة الجائزة إلى المخزون.');
+      setItemCode('');setItemTitle('');setItemCost('0');setItemValue('0');setItemStock('');setSponsor('');
+      await refresh();
+    }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر إضافة الجائزة.');}
+    finally{setBusy(false);}
+  }
+
+  async function createVersion(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const total=segments.reduce((sum,s)=>sum+(Number(s.probabilityBps)||0),0);
+    if(segments.length<2||total!==10000){setError(true);setMessage(`يجب أن تكون هناك خانتان على الأقل، ومجموع الاحتمالات ${total} نقطة أساس من 10000.`);return;}
+    setBusy(true);setMessage('');
+    try{
+      const headers=await authHeaders();
+      const response=await fetch(`${API_BASE}/api/v1/admin/wheel/versions`,{
+        method:'POST',headers,body:JSON.stringify({notes:'إصدار احتمالات أنشأته الإدارة',segments:segments.map(s=>({
+          ...s,prizeValue:Number(s.prizeValue),probabilityBps:Number(s.probabilityBps),
+          inventoryId:s.prizeType==='PHYSICAL'?s.inventoryId:null,
+        }))}),
+      });
+      const data=await response.json() as {error?:string;version?:{id:string;version_number:number}};
+      if(!response.ok)throw new Error(data.error??'تعذر إنشاء إصدار الاحتمالات.');
+      setSelectedVersion(data.version?.id??'');
+      setError(false);setMessage(`تم إنشاء إصدار احتمالات رقم ${data.version?.version_number}. لم يتم تفعيله بعد.`);
+      setSegments([]);await refresh();
+      if(data.version?.id)setSelectedVersion(data.version.id);
+    }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر إنشاء الإصدار.');}
+    finally{setBusy(false);}
+  }
+
+  async function saveWheelSettings(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();setBusy(true);setMessage('');
+    try{
+      const headers=await authHeaders();
+      const response=await fetch(`${API_BASE}/api/v1/admin/wheel/settings`,{
+        method:'PUT',headers,body:JSON.stringify({
+          enabled,tokenCost:Number(tokenCost),dailyFreeSpins:Number(dailyFree),currentVersionId:selectedVersion||null,
+        }),
+      });
+      const data=await response.json() as {error?:string};
+      if(!response.ok)throw new Error(data.error??'تعذر حفظ إعدادات العجلة.');
+      setError(false);setMessage('تم حفظ إعدادات العجلة وتفعيل الإصدار المحدد وفق الاحتمالات المحفوظة.');
+      await refresh();
+    }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر حفظ إعدادات العجلة.');}
+    finally{setBusy(false);}
+  }
+
+  async function reviewClaim(claim:Record<string,unknown>,action:'approve'|'ready'|'deliver'|'cancel'){
+    const deliveryReference=action==='deliver'?window.prompt('أدخل رقم إثبات التسليم أو مرجعه:')??'':undefined;
+    if(action==='deliver'&&!deliveryReference)return;
+    if(!window.confirm('تأكيد تغيير حالة مطالبة الجائزة؟'))return;
+    setBusy(true);
+    try{
+      const headers=await authHeaders();
+      const response=await fetch(`${API_BASE}/api/v1/admin/prize-claims/${claim.id}/review`,{
+        method:'POST',headers,body:JSON.stringify({action,deliveryReference,note:action==='cancel'?'تم الإلغاء وفق سياسة المطالبات.':undefined}),
+      });
+      const data=await response.json() as {error?:string};
+      if(!response.ok)throw new Error(data.error??'تعذر تحديث المطالبة.');
+      setError(false);setMessage('تم تحديث حالة المطالبة.');await refresh();
+    }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر تحديث المطالبة.');}
+    finally{setBusy(false);}
+  }
+
+  const prizeTypes=['TOKENS','POINTS','WALLET_CREDIT','PHYSICAL','COUPON','SUBSCRIPTION','FREE_SPIN','NO_PRIZE'];
+  return <div className="topups-page">
+    <div className="page-heading"><div><p className="eyebrow">PRIZE ENGINE</p><h2>عجلة الجوائز والمخزون</h2><p>الإدارة تتحكم بالإعدادات والاحتمالات؛ الخادم وحده يختار نتيجة الدوران.</p></div>
+      <button className="secondary-button" onClick={()=>void refresh()} disabled={busy}><RefreshCw size={16}/> تحديث</button></div>
+    {message&&<div className={error?'inline-error':'inline-success'}>{message}</div>}
+    <section className="panel-card">
+      <div className="panel-title"><div><h3>إعدادات العجلة</h3><p>لا تُفعّل العجلة دون إصدار احتمالات مجموعُه 10000 نقطة أساس.</p></div><Settings size={22}/></div>
+      <form className="admin-form" onSubmit={saveWheelSettings}>
+        <div className="form-grid">
+          <div><label>تكلفة اللفة بالتوكنز</label><input type="number" min="0" step="1" value={tokenCost} onChange={e=>setTokenCost(e.target.value)}/></div>
+          <div><label>اللفات المجانية اليومية لكل مستخدم</label><input type="number" min="0" max="100" step="1" value={dailyFree} onChange={e=>setDailyFree(e.target.value)}/></div>
+        </div>
+        <label>إصدار الاحتمالات المعتمد</label>
+        <select value={selectedVersion} onChange={e=>setSelectedVersion(e.target.value)}>
+          <option value="">لا يوجد إصدار</option>
+          {versions.map(v=><option key={String(v.id)} value={String(v.id)}>الإصدار {String(v.version_number)} • {String(v.status)} • {String(v.total_probability_bps)} / 10000</option>)}
+        </select>
+        <label className="toggle-line"><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> تفعيل العجلة للمستخدمين</label>
+        <button className="primary-button" disabled={busy}>حفظ إعدادات العجلة</button>
+      </form>
+    </section>
+    <div className="panel-grid">
+      <section className="panel-card">
+        <div className="panel-title"><div><h3>مخزون الجوائز</h3><p>أدخل المنتجات وتكلفتها والجهة الممولة والمخزون المتاح.</p></div><Gift size={22}/></div>
+        <form className="admin-form" onSubmit={createInventory}>
+          <label>رمز الجائزة</label><input required value={itemCode} onChange={e=>setItemCode(e.target.value)} placeholder="phone_model_x"/>
+          <label>اسم الجائزة</label><input required value={itemTitle} onChange={e=>setItemTitle(e.target.value)}/>
+          <label>التصنيف</label><select value={itemCategory} onChange={e=>setItemCategory(e.target.value)}><option value="physical">جائزة عينية</option><option value="coupon">قسيمة</option><option value="other">أخرى</option></select>
+          <div className="form-grid">
+            <div><label>تكلفة الوحدة على الإدارة (ل.س)</label><input type="number" min="0" value={itemCost} onChange={e=>setItemCost(e.target.value)}/></div>
+            <div><label>القيمة التقديرية (ل.س)</label><input type="number" min="0" value={itemValue} onChange={e=>setItemValue(e.target.value)}/></div>
+          </div>
+          <label>المخزون الكلي (اتركه فارغاً لمخزون غير محدود)</label><input type="number" min="0" value={itemStock} onChange={e=>setItemStock(e.target.value)}/>
+          <label>جهة التمويل</label><select value={funding} onChange={e=>setFunding(e.target.value)}><option value="admin">الإدارة</option><option value="sponsor">راعٍ خارجي</option><option value="shared">تمويل مشترك</option></select>
+          {funding==='sponsor'&&<><label>اسم الراعي</label><input required value={sponsor} onChange={e=>setSponsor(e.target.value)}/></>}
+          <button className="primary-button" disabled={busy}>إضافة الجائزة للمخزون</button>
+        </form>
+        <div className="inventory-list">{inventory.map(item=><div className="inventory-row" key={String(item.id)}>
+          <div><strong>{String(item.title)}</strong><small>{String(item.code)} • {String(item.funding_source)}</small></div>
+          <span>{item.stock_total===null?'غير محدود':String(item.stock_remaining)+' / '+String(item.stock_total)}</span>
+        </div>)}</div>
+      </section>
+      <section className="panel-card">
+        <div className="panel-title"><div><h3>إنشاء إصدار احتمالات</h3><p>مجموع الاحتمالات يجب أن يساوي 10000 نقطة أساس (100%).</p></div><Activity size={22}/></div>
+        <div className="segment-list">{segments.map((segment,index)=><div className="segment-editor" key={index}>
+          <div className="segment-heading"><strong>الخانة {index+1}</strong><button type="button" className="text-button" onClick={()=>setSegments(s=>s.filter((_,i)=>i!==index))}>حذف</button></div>
+          <label>الرمز</label><input value={segment.code} onChange={e=>updateSegment(index,'code',e.target.value)}/>
+          <label>اسم الجائزة</label><input value={segment.label} onChange={e=>updateSegment(index,'label',e.target.value)}/>
+          <div className="form-grid">
+            <div><label>نوع الجائزة</label><select value={segment.prizeType} onChange={e=>updateSegment(index,'prizeType',e.target.value)}>{prizeTypes.map(t=><option key={t} value={t}>{t}</option>)}</select></div>
+            <div><label>قيمة الجائزة</label><input type="number" min="0" value={segment.prizeValue} onChange={e=>updateSegment(index,'prizeValue',e.target.value)}/></div>
+          </div>
+          <label>الاحتمال (نقطة أساس من 10000)</label><input type="number" min="0" max="10000" value={segment.probabilityBps} onChange={e=>updateSegment(index,'probabilityBps',e.target.value)}/>
+          {segment.prizeType==='PHYSICAL'&&<><label>عنصر المخزون</label><select value={segment.inventoryId} onChange={e=>updateSegment(index,'inventoryId',e.target.value)}><option value="">اختر جائزة</option>{inventory.filter(i=>i.category==='physical').map(i=><option key={String(i.id)} value={String(i.id)}>{String(i.title)} • متاح {String(i.stock_remaining)}</option>)}</select></>}
+        </div>)}</div>
+        <div className="button-row">
+          <button type="button" className="secondary-button" onClick={()=>setSegments(s=>[...s,{code:`segment_${s.length+1}`,label:'',prizeType:'TOKENS',prizeValue:'1',probabilityBps:'0',inventoryId:'',isActive:true}])}>إضافة خانة</button>
+          <span className="probability-total">المجموع: {segments.reduce((sum,s)=>sum+(Number(s.probabilityBps)||0),0)} / 10000</span>
+        </div>
+        <form className="admin-form" onSubmit={createVersion}><button className="primary-button" disabled={busy||segments.length<2}>حفظ إصدار احتمالات جديد</button></form>
+      </section>
+    </div>
+    <section className="panel-card">
+      <div className="panel-title"><div><h3>مطالبات الجوائز والتسليم</h3><p>كل فوز عيني أو قسيمة أو اشتراك يمر بمراجعة وتوثيق.</p></div><ShieldCheck size={22}/></div>
+      {claims.length===0?<p className="empty-state">لا توجد مطالبات جوائز بعد.</p>:<div className="orders-list">{claims.map(claim=><article className="order-card" key={String(claim.id)}>
+        <div className="order-main"><div><strong>{String(claim.prize_name)}</strong><small>{String(claim.display_name??'مستخدم')} • {String(claim.phone_e164)}</small></div><span className="count-badge">{String(claim.status)}</span></div>
+        <p className="order-note">رمز المطالبة: {String(claim.claim_code??'—')} • {String(claim.inventory_title??claim.prize_type)}</p>
+        <div className="button-row">
+          {claim.status==='pending_review'&&<button className="approve-button" disabled={busy} onClick={()=>void reviewClaim(claim,'approve')}>اعتماد</button>}
+          {claim.status==='approved'&&<button className="approve-button" disabled={busy} onClick={()=>void reviewClaim(claim,'ready')}>جاهز للتسليم</button>}
+          {claim.status==='ready_for_delivery'&&<button className="approve-button" disabled={busy} onClick={()=>void reviewClaim(claim,'deliver')}>تأكيد التسليم</button>}
+          {['pending_review','approved','ready_for_delivery'].includes(String(claim.status))&&<button className="reject-button" disabled={busy} onClick={()=>void reviewClaim(claim,'cancel')}>إلغاء المطالبة</button>}
+        </div>
+      </article>)}</div>}
+    </section>
+  </div>;
+}
+
 export default function App() {
   const [access, setAccess] = useState<AccessState>('loading');
   const [email, setEmail] = useState('');
@@ -309,7 +525,7 @@ export default function App() {
             <button className="logout-button" onClick={handleSignOut} title="تسجيل الخروج"><LogOut size={16}/></button>
           </div>
         </header>
-        {activeSection==='طلبات الشحن والتوكنز' ? <TopupsPanel/> :
+        {activeSection==='طلبات الشحن والتوكنز' ? <TopupsPanel/> : activeSection==='عجلة الجوائز والمخزون' ? <WheelAdminPanel/> :
           activeSection==='الرئيسية' ? <>
             <section className="welcome"><div><p className="eyebrow">مرحباً بك في HALAWIN</p><h2>إدارة المنصة من مكان واحد</h2><p>تم التحقق من جلسة الدخول والصلاحية الإدارية عبر الخادم.</p></div>
               <div className="welcome-mark"><img src="/halawin-emblem.svg" alt=""/></div></section>
