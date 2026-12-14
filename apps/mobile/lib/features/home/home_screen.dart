@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/auth/neon_auth_service.dart';
 import '../../core/widgets/halawin_emblem.dart';
 import 'topup_screen.dart';
+import 'wheel_screen.dart';
 
 class HalawinPalette {
   static const Color plum = Color(0xFF7548E8);
@@ -91,6 +92,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String _balance(String code) => _balances[code] ?? '0';
+
+  Future<void> _openWheel() async {
+    if (widget.authService == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => WheelScreen(
+        authService: widget.authService!,
+        onBalancesChanged: _loadAccount,
+      ),
+    ));
+  }
 
   Future<void> _openTopup() async {
     if (widget.authService == null) return;
@@ -207,7 +218,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 item['description']?.toString() ?? 'فعالية على HALAWIN', item['status']?.toString() ?? 'متاحة'))
           else
             _largeFeature(Icons.emoji_events_rounded, 'المسابقات', 'لا توجد مسابقات منشورة حالياً.', 'قريباً'),
-          _largeFeature(Icons.casino_rounded, 'عجلة الجوائز', 'تجربة ترفيهية وفق قواعد عادلة ومعلنة.', 'قيد التجهيز'),
+          _featureActionCard(Icons.casino_rounded, 'عجلة الجوائز', 'احتمالات معلنة وجوائز متعددة مع نتيجة يحددها الخادم.', 'افتح العجلة', _openWheel),
           _largeFeature(Icons.radio_rounded, 'الراديو', 'برامج صوتية وجدول بث من إدارة المنصة.', 'غير مفعّل'),
           _largeFeature(Icons.graphic_eq_rounded, 'الغرفة المباشرة', 'غرفة رسمية؛ النشر الصوتي للإدارة فقط في مرحلة الإطلاق.', 'مغلقة'),
           if (_overview['tasks'] is List && (_overview['tasks'] as List).isNotEmpty)
@@ -383,6 +394,25 @@ class _HomeScreenState extends State<HomeScreen> {
       )).toList(),
     );
   }
+
+  Widget _featureActionCard(IconData icon, String title, String description, String action, VoidCallback onTap) => Card(
+        color: Theme.of(context).colorScheme.surface,
+        margin: const EdgeInsets.only(bottom: 11),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            leading: CircleAvatar(
+              backgroundColor: HalawinPalette.plum.withValues(alpha: .1),
+              child: Icon(icon, color: HalawinPalette.plum),
+            ),
+            title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Padding(padding: const EdgeInsets.only(top: 5), child: Text(description)),
+            trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+          ),
+        ),
+      );
 
   Widget _statusTile(IconData icon, String title, String subtitle, String status) => Card(
         color: Theme.of(context).colorScheme.surface,
