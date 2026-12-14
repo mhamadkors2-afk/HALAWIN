@@ -2364,11 +2364,20 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if (!userId) return c.json({ error: 'unauthorized' }, 401);
     const [products, balance] = await Promise.all([
       pool.query(
-        `SELECT id,code,title,description,image_url,token_price::text,stock_total,stock_remaining,
-                funding_source,sponsor_name
-         FROM public.market_products
-         WHERE is_active=true AND (stock_total IS NULL OR stock_remaining>0)
-         ORDER BY created_at DESC LIMIT 100`,
+        `SELECT mp.id,mp.code,mp.title,mp.description,mp.image_url,
+                mp.token_price::text AS list_token_price,
+                ceil(mp.token_price::numeric*(100-COALESCE(sub.discount_percent_snapshot,0))/100)::bigint::text AS token_price,
+                COALESCE(sub.discount_percent_snapshot,0) AS discount_percent,
+                mp.stock_total,mp.stock_remaining,mp.funding_source,mp.sponsor_name
+         FROM public.market_products mp
+         LEFT JOIN LATERAL (
+           SELECT s.discount_percent_snapshot FROM public.user_subscriptions s
+           WHERE s.user_id=$1::uuid AND s.status='active' AND s.ends_at>now()
+           ORDER BY s.ends_at DESC LIMIT 1
+         ) sub ON true
+         WHERE mp.is_active=true AND (mp.stock_total IS NULL OR mp.stock_remaining>0)
+         ORDER BY mp.created_at DESC LIMIT 100`,
+        [userId],
       ),
       pool.query(
         `SELECT balance::text FROM public.ledger_account_balances
@@ -2436,7 +2445,15 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
         await client.query('ROLLBACK');
         return c.json({ error: 'insufficient_stock' }, 409);
       }
-      const total = BigInt(String(product.token_price)) * BigInt(quantity);
+      const membership = await client.query(
+        `SELECT discount_percent_snapshot FROM public.user_subscriptions
+         WHERE user_id=$1::uuid AND status='active' AND ends_at>now()
+         ORDER BY ends_at DESC LIMIT 1`,[userId],
+      );
+      const discountPercent = Number(membership.rows[0]?.discount_percent_snapshot ?? 0);
+      const listUnitPrice = BigInt(String(product.token_price));
+      const unitPrice = (listUnitPrice * BigInt(100 - discountPercent) + 99n) / 100n;
+      const total = unitPrice * BigInt(quantity);
       if (total <= 0n || total > 9007199254740991n) {
         await client.query('ROLLBACK');
         return c.json({ error: 'invalid_order_total' }, 400);
@@ -2473,7 +2490,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
          (unit_code,transaction_type,source_type,source_id,idempotency_key,status,actor_customer_user_id,metadata)
          VALUES('TOKENS','marketplace_purchase','market_order',$1,$2,'draft',$3::uuid,$4::jsonb)
          RETURNING id`,
-        [orderId,`market-order:${key}`,userId,JSON.stringify({productId,quantity,unitPrice:String(product.token_price),total:total.toString()})],
+        [orderId,`market-order:${key}`,userId,JSON.stringify({productId,quantity,listUnitPrice:listUnitPrice.toString(),unitPrice:unitPrice.toString(),discountPercent,total:total.toString()})],
       );
       await client.query(
         `INSERT INTO public.ledger_entries(transaction_id,account_id,unit_code,side,amount)
@@ -2494,12 +2511,14 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
       const order = await client.query(
         `INSERT INTO public.market_orders
          (id,user_id,product_id,product_code_snapshot,product_title_snapshot,image_url_snapshot,
-          quantity,token_unit_price,token_total,status,ledger_transaction_id,idempotency_key)
-         VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8::bigint,$9::bigint,
-                'pending_review',$10::uuid,$11)
-         RETURNING id,status,product_title_snapshot,quantity,token_unit_price::text,token_total::text,created_at`,
+          quantity,token_unit_price,token_total,list_token_unit_price,discount_percent_snapshot,
+          status,ledger_transaction_id,idempotency_key)
+         VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8::bigint,$9::bigint,$10::bigint,$11,
+                'pending_review',$12::uuid,$13)
+         RETURNING id,status,product_title_snapshot,quantity,token_unit_price::text,token_total::text,
+                   list_token_unit_price::text,discount_percent_snapshot,created_at`,
         [orderId,userId,productId,product.code,product.title,product.image_url,quantity,
-          String(product.token_price),total.toString(),transaction.rows[0].id,key],
+          unitPrice.toString(),total.toString(),listUnitPrice.toString(),discountPercent,transaction.rows[0].id,key],
       );
       await client.query(
         `INSERT INTO public.user_notifications(user_id,notification_type,title,body,payload)
