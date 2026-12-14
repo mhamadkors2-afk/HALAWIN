@@ -123,7 +123,7 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
               child: ListTile(
                 leading: const CircleAvatar(child: Icon(Icons.mic_external_on_rounded)),
                 title: Text(room['title']?.toString() ?? 'غرفة هلا وين'),
-                subtitle: Text(roomLive ? 'البث المباشر متاح الآن' : 'لا يوجد بث مباشر حالياً'),
+                subtitle: Text(room['status'] == 'live' ? 'البث المباشر متاح الآن' : 'لا يوجد بث مباشر حالياً'),
                 trailing: room['status'] == 'live'
                     ? FilledButton(onPressed: _openLiveRoom, child: const Text('دخول الغرفة'))
                     : const Chip(label: Text('غير مباشر')),
