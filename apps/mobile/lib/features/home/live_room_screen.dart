@@ -31,6 +31,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   Map<String, dynamic> _room = {};
   List<Map<String, dynamic>> _comments = [];
   List<Map<String, dynamic>> _gifts = [];
+  List<Map<String, dynamic>> _reactions = [];
   List<Map<String, dynamic>> _catalog = [];
   final GlobalKey _commentsKey = GlobalKey();
   final GlobalKey _giftsKey = GlobalKey();
@@ -81,6 +82,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         _room = room;
         _comments = room['status'] == 'live' ? _rows(data['comments']) : <Map<String, dynamic>>[];
         _gifts = room['status'] == 'live' ? _rows(data['gifts']) : <Map<String, dynamic>>[];
+        _reactions = room['status'] == 'live' ? _rows(data['reactions']) : <Map<String, dynamic>>[];
         _catalog = _rows(data['catalog']);
       });
     } catch (e) {
@@ -287,7 +289,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           ? Map<String, dynamic>.from(data['room'] as Map)
           : <String, dynamic>{};
       if (room['status'] != 'live') {
-        setState(() { _room = room; _comments = []; _gifts = []; });
+        setState(() { _room = room; _comments = []; _gifts = []; _reactions = []; });
         return;
       }
       final serverComments = _rows(data['comments']);
@@ -298,6 +300,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         _room = room;
         _comments = [...serverComments, ...optimistic];
         _gifts = _rows(data['gifts']);
+        _reactions = _rows(data['reactions']);
       });
     } catch (_) {
       // Background synchronization must not interrupt room interaction.
@@ -366,7 +369,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   Future<void> _react(String code) async {
     try {
       await widget.auth.sendLiveReaction(code);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تسجيل تفاعلك.')));
+      await _syncCommentsQuietly();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال الملصق التفاعلي.')));
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     }
@@ -603,7 +607,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     child: Text(_error!, style: TextStyle(color: theme.colorScheme.onErrorContainer)),
                   ),
                 ],
-                if (allowGifts) ...[
+                if (live && allowGifts) ...[
                   const SizedBox(height: 20),
                   Row(key: _giftsKey, children: [
                     const Expanded(child: Text('أرسل هدية', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17))),
@@ -660,7 +664,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   ),
                 ]),
                 const SizedBox(height: 8),
-                if (!allowComments)
+                if (!live)
+                  const Padding(padding: EdgeInsets.all(12), child: Text('تظهر التعليقات أثناء البث المباشر فقط.'))
+                else if (!allowComments)
                   const Padding(padding: EdgeInsets.all(12), child: Text('التعليقات مغلقة من الإدارة حالياً.'))
                 else if (_comments.isEmpty)
                   const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: Text('ابدأ المحادثة بكتابة أول تعليق.')))
@@ -811,7 +817,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 Offstage(offstage: true, child: SizedBox(width: 1, height: 1, child: RTCVideoView(_renderer))),
               ],
             ),
-      bottomNavigationBar: allowComments && !_loading
+      bottomNavigationBar: live && allowComments && !_loading
           ? SafeArea(
               child: Container(
                 padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
