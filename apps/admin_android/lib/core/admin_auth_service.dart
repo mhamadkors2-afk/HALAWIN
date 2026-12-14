@@ -247,10 +247,6 @@ class AdminAuthService {
       'description': description,
       'streamUrl': streamUrl.trim().isEmpty ? null : streamUrl.trim(),
       'isActive': isActive,
-      'badgeKey': badgeKey,
-      'badgeColor': badgeColor,
-      'commentStyle': commentStyle,
-      'discountPercent': discountPercent,
       'sortOrder': sortOrder,
     };
     if (id == null) {
