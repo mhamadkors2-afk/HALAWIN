@@ -31,7 +31,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   Map<String, dynamic> _room = {};
   List<Map<String, dynamic>> _comments = [];
   List<Map<String, dynamic>> _gifts = [];
-  List<Map<String, dynamic>> _catalog = [];\n  final GlobalKey _commentsKey = GlobalKey();\n  final GlobalKey _giftsKey = GlobalKey();
+  List<Map<String, dynamic>> _catalog = [];
+  final GlobalKey _commentsKey = GlobalKey();
+  final GlobalKey _giftsKey = GlobalKey();
 
   @override
   void initState() {
@@ -603,7 +605,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 ],
                 if (allowGifts) ...[
                   const SizedBox(height: 20),
-                  Row(children: [
+                  Row(key: _giftsKey, children: [
                     const Expanded(child: Text('أرسل هدية', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17))),
                     Text('${_catalog.length} هدايا', style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                   ]),
@@ -649,7 +651,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   ),
                 ],
                 const SizedBox(height: 22),
-                Row(children: [
+                Row(key: _commentsKey, children: [
                   const Expanded(child: Text('دردشة الغرفة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18))),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
