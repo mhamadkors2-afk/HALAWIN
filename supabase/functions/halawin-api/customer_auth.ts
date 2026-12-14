@@ -1956,6 +1956,14 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     }
     const roomId = room.rows[0].id;
     const startedAt = room.rows[0].started_at;
+    const afterRaw = c.req.query('after');
+    if (afterRaw !== undefined && !Number.isFinite(Date.parse(afterRaw))) {
+      return c.json({ error: 'validation_error' }, 400);
+    }
+    const since = afterRaw
+      ? new Date(Math.max(Date.parse(afterRaw), Date.parse(String(startedAt)))).toISOString()
+      : startedAt;
+    const nextCursor = new Date().toISOString();
     const [comments, gifts, reactions] = await Promise.all([
       pool.query(
         `SELECT c.id,c.body,c.moderation_status,c.created_at,p.display_name,p.public_id,
@@ -1974,8 +1982,8 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
            ORDER BY s.ends_at DESC LIMIT 1
          ) sub ON true
          WHERE c.room_id=$1::uuid AND c.created_at >= $2::timestamptz
-         ORDER BY c.created_at DESC LIMIT 200`,
-        [roomId, startedAt],
+         ORDER BY c.created_at DESC LIMIT 5000`,
+        [roomId, since],
       ),
       pool.query(
         `SELECT g.id,g.quantity,g.total_tokens::text,g.created_at,p.display_name,
@@ -1984,19 +1992,19 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
          JOIN public.gift_catalog cat ON cat.id=g.gift_id
          LEFT JOIN public.user_profiles p ON p.user_id=g.sender_user_id
          WHERE g.room_id=$1::uuid AND g.created_at >= $2::timestamptz
-         ORDER BY g.created_at DESC LIMIT 100`,
-        [roomId, startedAt],
+         ORDER BY g.created_at DESC LIMIT 1000`,
+        [roomId, since],
       ),
       pool.query(
         `SELECT r.id,r.reaction_code,r.created_at,p.display_name,p.public_id
          FROM public.live_room_reactions r
          LEFT JOIN public.user_profiles p ON p.user_id=r.user_id
          WHERE r.room_id=$1::uuid AND r.created_at >= $2::timestamptz
-         ORDER BY r.created_at DESC LIMIT 200`,
-        [roomId, startedAt],
+         ORDER BY r.created_at DESC LIMIT 5000`,
+        [roomId, since],
       ),
     ]);
-    return c.json({ roomLive: true, comments: comments.rows.reverse(), gifts: gifts.rows, reactions: reactions.rows });
+    return c.json({ roomLive: true, comments: comments.rows.reverse(), gifts: gifts.rows, reactions: reactions.rows, nextCursor });
   });
 
   routes.post('/api/v1/admin/live-room/comments/:commentId/moderate', async (c) => {
@@ -2436,15 +2444,17 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
            WHERE s.user_id=c.user_id AND s.status='active' AND s.ends_at>now()
            ORDER BY s.ends_at DESC LIMIT 1
          ) sub ON true
-         WHERE c.room_id=$1::uuid AND c.moderation_status='visible'
-         ORDER BY c.created_at DESC LIMIT 50`,[room.rows[0].id],
+         WHERE c.room_id=$1::uuid AND c.created_at >= $2::timestamptz
+           AND c.moderation_status='visible'
+         ORDER BY c.created_at DESC LIMIT 50`,[room.rows[0].id,room.rows[0].started_at],
       ),
       pool.query(
         `SELECT g.id,g.quantity,g.total_tokens::text,g.created_at,p.display_name,cat.title AS gift_title,cat.icon_key
          FROM public.live_room_gifts g
          JOIN public.gift_catalog cat ON cat.id=g.gift_id
          LEFT JOIN public.user_profiles p ON p.user_id=g.sender_user_id
-         WHERE g.room_id=$1::uuid ORDER BY g.created_at DESC LIMIT 30`,[room.rows[0].id],
+         WHERE g.room_id=$1::uuid AND g.created_at >= $2::timestamptz
+         ORDER BY g.created_at DESC LIMIT 30`,[room.rows[0].id,room.rows[0].started_at],
       ),
       pool.query('SELECT code,title,icon_key,token_cost::text FROM public.gift_catalog WHERE is_active=true ORDER BY sort_order,title'),
     ]);
