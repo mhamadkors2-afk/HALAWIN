@@ -21,6 +21,10 @@ export const authClient = {
       supabase.auth.signInWithPassword({ email, password }),
   },
   signOut: () => supabase.auth.signOut(),
+  signUp: {
+    email: ({ email, password }: { email: string; password: string }) =>
+      supabase.auth.signUp({ email, password }),
+  },
 };
 
 export const getAuthJWT = async () => {
