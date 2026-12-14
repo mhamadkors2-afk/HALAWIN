@@ -1,0 +1,28 @@
+name: HALAWIN API Health Check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/verify-api.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-api:
+    name: Verify Neon API endpoints
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check API health
+        shell: bash
+        run: |
+          set -euo pipefail
+          API_URL="https://br-cold-king-bgfpvel2-halawinapi.compute.c-9.eu-central-1.aws.neon.tech"
+          echo "Checking API process..."
+          curl --fail-with-body --silent --show-error --max-time 20 --retry 2 --retry-delay 2 "$API_URL/health"
+          echo
+          echo "Checking database connection..."
+          curl --fail-with-body --silent --show-error --max-time 20 --retry 2 --retry-delay 2 "$API_URL/health/database"
+          echo
