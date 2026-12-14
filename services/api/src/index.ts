@@ -25,7 +25,6 @@ const pool = databaseUrl
 if (pool) attachDatabasePool(pool);
 
 const jwks = authJwksUrl ? createRemoteJWKSet(new URL(authJwksUrl)) : null;
-app.route('/', createCustomerRoutes(pool, jwks, authIssuer));
 
 app.use('/api/*', cors({
   origin: appOrigin,
@@ -33,6 +32,8 @@ app.use('/api/*', cors({
   allowHeaders: ['Content-Type', 'Authorization'],
   maxAge: 600,
 }));
+
+app.route('/', createCustomerRoutes(pool, jwks, authIssuer));
 
 app.get('/health', (c) => c.json({
   service: 'halawin-api',
