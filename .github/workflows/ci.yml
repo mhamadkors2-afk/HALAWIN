@@ -74,10 +74,21 @@ jobs:
       - name: Build debug APK
         working-directory: apps/mobile
         run: flutter build apk --debug
+      - name: Build optimized release APKs
+        working-directory: apps/mobile
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm
       - uses: actions/upload-artifact@v4
         with:
           name: halawin-android-debug
           path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: halawin-android-release-split
+          path: |
+            apps/mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            apps/mobile/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -137,17 +148,23 @@ jobs:
         with:
           name: halawin-admin-android-debug
           path: admin-release
+      - uses: actions/download-artifact@v4
+        with:
+          name: halawin-android-release-split
+          path: user-release-optimized
       - name: Publish latest APKs and API bundle
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-debug-latest
-          name: HALAWIN Android Debug — Latest
+          tag_name: android-latest
+          name: HALAWIN Android — Latest
           prerelease: true
           make_latest: false
           overwrite_files: true
           files: |
             api-release/index.js
             user-release/app-debug.apk
+            user-release-optimized/app-arm64-v8a-release.apk
+            user-release-optimized/app-armeabi-v7a-release.apk
             admin-release/app-debug.apk
       - name: Verify Neon API health
         run: |
