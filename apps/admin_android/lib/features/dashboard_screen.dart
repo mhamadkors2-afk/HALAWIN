@@ -3,6 +3,7 @@ import '../core/admin_auth_service.dart';
 import 'topups_screen.dart';
 import 'radio_room_admin_screen.dart';
 import 'admin_economy_screen.dart';
+import 'market_admin_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.auth, required this.onSignOut});
@@ -122,6 +123,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ('الإحالات والاشتراكات', Icons.group_add_outlined, 'مراجعة الإحالات وخطط الاشتراك'),
                 ('عجلة الجوائز', Icons.casino_outlined, 'الاحتمالات والمخزون والمطالبات'),
                 ('المسابقات والفعاليات', Icons.emoji_events_outlined, 'إدارة الحملات والأنشطة'),
+                ('المتجر والمخزون', Icons.storefront_outlined, 'إدارة المنتجات والمخزون والطلبات والتسليم'),
                 ('الراديو والغرفة', Icons.graphic_eq, 'إدارة البث والغرفة الرسمية'),
                 ('الأمان والسجلات', Icons.security_outlined, 'الصلاحيات وسجل التدقيق'),
               ].map((item) => Card(
@@ -133,11 +135,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RadioRoomAdminScreen(auth: widget.auth)))
                           : item.$1 == 'الإحالات والاشتراكات' || item.$1 == 'عجلة الجوائز'
                               ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AdminEconomyScreen(auth: widget.auth)))
-                              : null,
+                              : item.$1 == 'المتجر والمخزون'
+                                  ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MarketAdminScreen(auth: widget.auth)))
+                                  : null,
                   leading: Icon(item.$2, color: Theme.of(context).colorScheme.primary),
                   title: Text(item.$1, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(item.$3),
-                  trailing: Icon(item.$1 == 'الشحن والتوكنز' || item.$1 == 'الراديو والغرفة' || item.$1 == 'الإحالات والاشتراكات' || item.$1 == 'عجلة الجوائز' ? Icons.chevron_left_rounded : Icons.lock_outline, size: 19),
+                  trailing: Icon(item.$1 == 'الشحن والتوكنز' || item.$1 == 'الراديو والغرفة' || item.$1 == 'الإحالات والاشتراكات' || item.$1 == 'عجلة الجوائز' || item.$1 == 'المتجر والمخزون' ? Icons.chevron_left_rounded : Icons.lock_outline, size: 19),
                 ),
               )),
             ],
