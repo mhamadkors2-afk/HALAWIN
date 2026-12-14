@@ -12,14 +12,16 @@ No user cash withdrawal or external payout API is enabled. A wallet credit is an
 
 ## Sham Cash top-ups
 
-Two manual review paths are supported:
+Two manual review input modes are supported, and both issue TOKENS only after approval:
 
-1. Direct token purchase: user enters token quantity, the server snapshots the active SYP/token rate, and the admin approves the transfer before tokens are issued.
-2. Wallet funding: user enters an SYP amount, the admin verifies the Sham Cash transfer, and approval credits the internal WALLET unit. The user can later convert wallet credit into tokens at the rate active at conversion time.
+1. Token-quantity mode: the user enters the desired token quantity; the server calculates the required SYP amount using the active rate.
+2. SYP-amount mode: the user enters the transfer amount; it must be an exact whole-token multiple of the active rate, and the server calculates the token quantity.
 
-The user submits a transfer reference. A reference is not proof of payment. An administrator must independently confirm receipt before approving. References are unique and cannot be reused.
+The user submits a Sham Cash transfer reference. A reference is not proof of payment. An administrator must independently confirm receipt before approving. References are unique and cannot be reused. Approval credits TOKENS through the double-entry ledger; it never creates a withdrawable cash balance.
 
-Rates are administrator-controlled and are snapshotted on top-up requests. Changing the rate does not rewrite pending or historical requests. A wallet conversion debits only the largest whole-token multiple supported by the requested wallet amount; any remainder stays in the wallet.
+Separately, any WALLET balance earned or otherwise issued inside the platform is an internal non-withdrawable balance. A user may convert it into whole TOKENS at the active rate. Conversion debits only the largest whole-token multiple supported by the requested wallet amount; any remainder stays in WALLET.
+
+Rates are administrator-controlled and are snapshotted on top-up requests. Changing the rate does not rewrite pending or historical requests.
 
 No payment provider integration, automated Sham Cash reconciliation, SMS provider, withdrawal, or real-money payout is enabled.
 
@@ -59,7 +61,7 @@ Wallet-credit wheel prizes remain non-withdrawable. No external cash payout is p
 
 - Syrian phone registration/login and one-time profile onboarding.
 - Revocable customer sessions and password hashing.
-- Internal wallet funding via manually approved Sham Cash references.
+- Manual Sham Cash token top-ups in token-quantity and SYP-amount modes.
 - Direct token top-ups and manual administrator token issuance.
 - Wallet-to-token conversion.
 - Ledger posting and balance invariants.
