@@ -1803,6 +1803,9 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     const status = String(body?.status ?? '');
     const streamUrl = body?.streamUrl === null || body?.streamUrl === '' ? null : body?.streamUrl;
     const adminOnlyPublish = body?.adminOnlyPublish;
+    const allowComments = body?.allowComments === true;
+    const allowReactions = body?.allowReactions === true;
+    const allowGifts = body?.allowGifts === true;
     if (!title || title.length > 120 || (description && description.length > 1000) ||
         !['closed','scheduled','live'].includes(status) || typeof adminOnlyPublish !== 'boolean' ||
         (streamUrl !== null && (typeof streamUrl !== 'string' || streamUrl.length > 2048 ||
@@ -1812,19 +1815,19 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     try {
       const result = await pool.query(
         `UPDATE public.live_rooms SET title=$1,description=$2,status=$3,
-          admin_only_publish=$4,stream_url=$5,
+          admin_only_publish=$4,allow_comments=$5,allow_reactions=$6,allow_gifts=$7,stream_url=$8,
           started_at=CASE WHEN $3='live' AND status<>'live' THEN now() WHEN $3<>'live' THEN started_at ELSE started_at END,
           ended_at=CASE WHEN $3='closed' AND status<>'closed' THEN now() WHEN $3<>'closed' THEN NULL ELSE ended_at END,
           updated_at=now()
          WHERE code='main'
-         RETURNING code,title,description,status,admin_only_publish,stream_url,started_at,ended_at`,
-        [title,description,status,adminOnlyPublish,streamUrl],
+         RETURNING code,title,description,status,admin_only_publish,allow_comments,allow_reactions,allow_gifts,stream_url,started_at,ended_at`,
+        [title,description,status,adminOnlyPublish,allowComments,allowReactions,allowGifts,streamUrl],
       );
       if (!result.rowCount) return c.json({ error: 'room_not_found' }, 404);
       await pool.query(
         `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
          VALUES($1::uuid,'live_room.settings_updated','live_room','main',$2::jsonb)`,
-        [actor,JSON.stringify({status,streamUrlConfigured:Boolean(streamUrl),adminOnlyPublish})],
+        [actor,JSON.stringify({status,streamUrlConfigured:Boolean(streamUrl),adminOnlyPublish,allowComments,allowReactions,allowGifts})],
       );
       return c.json({ room: result.rows[0] });
     } catch (error) {
