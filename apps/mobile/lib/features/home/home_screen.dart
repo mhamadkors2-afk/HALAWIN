@@ -405,7 +405,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 14),
               Text('أهلاً $_displayName', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
               const SizedBox(height: 6),
-              const Text('عالمك للترفيه والتواصل والجوائز.', style: TextStyle(color: Colors.white.withValues(alpha: .82), height: 1.6)),
+              const Text('عالمك للترفيه والتواصل والجوائز.', style: TextStyle(color: Color(0xD1FFFFFF), height: 1.6)),
               const SizedBox(height: 18),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
