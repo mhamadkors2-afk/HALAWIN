@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/admin_auth_service.dart';
+import 'live_room_broadcast_screen.dart';
 
 class RadioRoomAdminScreen extends StatefulWidget {
   const RadioRoomAdminScreen({super.key, required this.auth});
@@ -280,6 +281,16 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
                       onPressed: _busy ? null : _saveRoom,
                       icon: const Icon(Icons.save_rounded),
                       label: const Text('حفظ إعدادات الغرفة'),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: _busy || _roomStatus != 'live'
+                          ? null
+                          : () => Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => LiveRoomBroadcastScreen(auth: widget.auth),
+                              )),
+                      icon: const Icon(Icons.mic_rounded),
+                      label: const Text('بدء البث الصوتي من ميكروفون الجهاز'),
                     ),
                   ]),
                 )),
