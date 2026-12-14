@@ -66,7 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
         'validation_error' => data is Map && data['message'] is String
             ? data['message'] as String
             : 'تحقق من رقم الهاتف وكلمة المرور.',
-        _ => 'تعذر إكمال العملية. تحقق من البيانات وحاول مجدداً.',
+        _ => 'تعذر إكمال العملية (HTTP ${error.response?.statusCode ?? 'غير معروف'}). رمز الخطأ: ${code ?? 'غير متاح'}',
       };
       if (mounted) {
         setState(() {
@@ -223,9 +223,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                   : Icons.visibility_off_outlined),
                             ),
                           ),
-                          validator: (value) => value == null || value.length < 10
-                              ? 'كلمة المرور يجب ألا تقل عن 10 أحرف'
-                              : null,
+                          validator: (value) {
+                            final password = value ?? '';
+                            if (password.isEmpty) return 'أدخل كلمة المرور';
+                            if (_register && password.length < 10) {
+                              return 'كلمة المرور يجب ألا تقل عن 10 أحرف';
+                            }
+                            if (password.length > 128) return 'كلمة المرور طويلة جداً';
+                            return null;
+                          },
                         ),
                         if (_register) ...[
                           const SizedBox(height: 14),
