@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   Activity, AudioLines, Check, CreditCard, Gift, LayoutDashboard, LogOut,
-  Radio, RefreshCw, Settings, ShieldCheck, Users, Wallet, X, Coins,
+  Radio, RefreshCw, Settings, ShieldCheck, Users, Wallet, X, Coins, UserPlus,
 } from 'lucide-react';
 import { authClient, getAuthJWT } from './auth';
 
@@ -11,6 +11,7 @@ const sections = [
   { label: 'الرئيسية', icon: LayoutDashboard },
   { label: 'المستخدمون', icon: Users },
   { label: 'طلبات الشحن والتوكنز', icon: CreditCard },
+  { label: 'الإحالات والمكافآت', icon: UserPlus },
   { label: 'عجلة الجوائز والمخزون', icon: Gift },
   { label: 'المحفظة والاقتصاد', icon: Wallet },
   { label: 'المكافآت والهدايا', icon: Gift },
@@ -463,6 +464,114 @@ function WheelAdminPanel() {
   </div>;
 }
 
+type ReferralRow = {
+  id:string;status:string;referral_code:string;created_at:string;qualified_at:string|null;review_note:string|null;
+  referrer_phone:string;referrer_name:string|null;referred_phone:string;referred_name:string|null;
+};
+
+function ReferralAdminPanel(){
+  const [rows,setRows]=useState<ReferralRow[]>([]);
+  const [enabled,setEnabled]=useState(false);
+  const [referrerTokens,setReferrerTokens]=useState('0');
+  const [referredTokens,setReferredTokens]=useState('0');
+  const [referrerSpins,setReferrerSpins]=useState('0');
+  const [referredSpins,setReferredSpins]=useState('0');
+  const [message,setMessage]=useState('');
+  const [error,setError]=useState(false);
+  const [busy,setBusy]=useState(false);
+
+  const refresh=useCallback(async()=>{
+    setBusy(true);
+    try{
+      const headers=await authHeaders();
+      const response=await fetch(`${API_BASE}/api/v1/admin/referrals`,{headers});
+      if(!response.ok)throw new Error(response.status===403?'لا تملك صلاحية إدارة الإحالات.':'تعذر تحميل الإحالات.');
+      const data=await response.json() as {settings:Record<string,unknown>;referrals:ReferralRow[]};
+      const setting=data.settings;
+      setRows(data.referrals??[]);
+      setEnabled(Boolean(setting?.enabled));
+      setReferrerTokens(String(setting?.referrer_tokens??'0'));
+      setReferredTokens(String(setting?.referred_tokens??'0'));
+      setReferrerSpins(String(setting?.referrer_free_spins??'0'));
+      setReferredSpins(String(setting?.referred_free_spins??'0'));
+    }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر تحميل بيانات الإحالات.');}
+    finally{setBusy(false);}
+  },[]);
+  useEffect(()=>{void refresh();},[refresh]);
+
+  async function saveSettings(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();setBusy(true);setMessage('');
+    try{
+      const headers=await authHeaders();
+      const response=await fetch(`${API_BASE}/api/v1/admin/referrals/settings`,{
+        method:'PUT',headers,body:JSON.stringify({
+          enabled,referrerTokens:Number(referrerTokens),referredTokens:Number(referredTokens),
+          referrerFreeSpins:Number(referrerSpins),referredFreeSpins:Number(referredSpins),
+        }),
+      });
+      const data=await response.json() as {error?:string};
+      if(!response.ok)throw new Error(data.error??'تعذر حفظ إعدادات الإحالات.');
+      setError(false);setMessage('تم حفظ قواعد المكافآت. لن تُصرف مكافآت إلا بعد اعتماد الإحالة.');
+      await refresh();
+    }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر حفظ الإعدادات.');}
+    finally{setBusy(false);}
+  }
+
+  async function review(row:ReferralRow,action:'approve'|'reject'){
+    if(!window.confirm(action==='approve'?'اعتماد الإحالة وإصدار المكافآت المحددة؟':'رفض الإحالة؟'))return;
+    setBusy(true);setMessage('');
+    try{
+      const headers=await authHeaders();
+      const response=await fetch(`${API_BASE}/api/v1/admin/referrals/${row.id}/review`,{
+        method:'POST',headers,body:JSON.stringify({action,note:action==='approve'?'تم التحقق من استيفاء شروط الإحالة.':'لم تستوفِ الإحالة شروط الأهلية.'}),
+      });
+      const data=await response.json() as {error?:string};
+      if(!response.ok)throw new Error(data.error??'تعذرت مراجعة الإحالة.');
+      setError(false);setMessage(action==='approve'?'تم اعتماد الإحالة وإصدار المكافآت.':'تم رفض الإحالة.');
+      await refresh();
+    }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذرت مراجعة الإحالة.');}
+    finally{setBusy(false);}
+  }
+
+  const pending=rows.filter(row=>row.status==='pending');
+  return <div className="topups-page">
+    <div className="page-heading"><div><p className="eyebrow">REFERRAL PROGRAM</p><h2>الإحالات والمكافآت</h2><p>الإحالة تبقى معلقة حتى يراجعها مسؤول مخول. لا تُصدر مكافآت تلقائياً عند التسجيل.</p></div>
+      <button className="secondary-button" onClick={()=>void refresh()} disabled={busy}><RefreshCw size={16}/> تحديث</button></div>
+    {message&&<div className={error?'inline-error':'inline-success'}>{message}</div>}
+    <div className="topup-summary">
+      <article className="panel-card"><span>كل الإحالات</span><strong>{rows.length}</strong></article>
+      <article className="panel-card"><span>بانتظار المراجعة</span><strong>{pending.length}</strong></article>
+      <article className="panel-card"><span>مؤهلة</span><strong>{rows.filter(x=>x.status==='qualified').length}</strong></article>
+    </div>
+    <section className="panel-card">
+      <div className="panel-title"><div><h3>قواعد مكافآت الإحالة</h3><p>حدد مكافأة الداعي والمستخدم الجديد. القيم توكنز داخلية ولفات مجانية فقط.</p></div><UserPlus size={22}/></div>
+      <form className="admin-form" onSubmit={saveSettings}>
+        <label className="toggle-line"><input type="checkbox" checked={enabled} onChange={e=>setEnabled(e.target.checked)}/> تفعيل برنامج المكافآت</label>
+        <div className="form-grid">
+          <div><label>توكنز الداعي</label><input type="number" min="0" step="1" value={referrerTokens} onChange={e=>setReferrerTokens(e.target.value)}/></div>
+          <div><label>توكنز المدعو</label><input type="number" min="0" step="1" value={referredTokens} onChange={e=>setReferredTokens(e.target.value)}/></div>
+          <div><label>لفات مجانية للداعي</label><input type="number" min="0" max="100" step="1" value={referrerSpins} onChange={e=>setReferrerSpins(e.target.value)}/></div>
+          <div><label>لفات مجانية للمدعو</label><input type="number" min="0" max="100" step="1" value={referredSpins} onChange={e=>setReferredSpins(e.target.value)}/></div>
+        </div>
+        <button className="primary-button" disabled={busy}>حفظ قواعد المكافآت</button>
+      </form>
+    </section>
+    <section className="panel-card">
+      <div className="panel-title"><div><h3>سجل الإحالات</h3><p>يتم إصدار التوكنز واللفات ضمن معاملة واحدة مع سجل تدقيق.</p></div><span className="count-badge">{pending.length} معلقة</span></div>
+      {rows.length===0?<p className="empty-state">لا توجد إحالات حتى الآن.</p>:<div className="orders-list">{rows.map(row=><article className="order-card" key={row.id}>
+        <div className="order-main"><div><strong>{row.referrer_name??'الداعي'} ← {row.referred_name??'المستخدم الجديد'}</strong><small>{row.referrer_phone} ← {row.referred_phone}</small></div>
+          <span className={row.status==='pending'?'state-pending':row.status==='qualified'?'state-approved':'state-rejected'}>{row.status==='pending'?'قيد المراجعة':row.status==='qualified'?'مؤهلة':'مرفوضة'}</span></div>
+        <p className="order-note">رمز الإحالة: {row.referral_code} • {new Date(row.created_at).toLocaleString('ar')}</p>
+        {row.review_note&&<p className="order-note">{row.review_note}</p>}
+        {row.status==='pending'&&<div className="button-row">
+          <button className="approve-button" disabled={busy||!enabled} onClick={()=>void review(row,'approve')}>اعتماد وإصدار المكافآت</button>
+          <button className="reject-button" disabled={busy} onClick={()=>void review(row,'reject')}>رفض</button>
+        </div>}
+      </article>)}</div>}
+    </section>
+  </div>;
+}
+
 export default function App() {
   const [access, setAccess] = useState<AccessState>('loading');
   const [email, setEmail] = useState('');
@@ -553,7 +662,7 @@ export default function App() {
             <button className="logout-button" onClick={handleSignOut} title="تسجيل الخروج"><LogOut size={16}/></button>
           </div>
         </header>
-        {activeSection==='طلبات الشحن والتوكنز' ? <TopupsPanel/> : activeSection==='عجلة الجوائز والمخزون' ? <WheelAdminPanel/> :
+        {activeSection==='طلبات الشحن والتوكنز' ? <TopupsPanel/> : activeSection==='الإحالات والمكافآت' ? <ReferralAdminPanel/> : activeSection==='عجلة الجوائز والمخزون' ? <WheelAdminPanel/> :
           activeSection==='الرئيسية' ? <>
             <section className="welcome"><div><p className="eyebrow">مرحباً بك في HALAWIN</p><h2>إدارة المنصة من مكان واحد</h2><p>تم التحقق من جلسة الدخول والصلاحية الإدارية عبر الخادم.</p></div>
               <div className="welcome-mark"><img src="/halawin-emblem.svg" alt=""/></div></section>
