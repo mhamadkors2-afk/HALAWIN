@@ -19,6 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _phone = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
+  final _referralCode = TextEditingController();
 
   bool _register = false;
   bool _busy = false;
@@ -31,6 +32,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _phone.dispose();
     _password.dispose();
     _confirm.dispose();
+    _referralCode.dispose();
     super.dispose();
   }
 
@@ -48,7 +50,7 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       if (_register) {
-        await widget.authService.signUp(phone: _phone.text, password: _password.text);
+        await widget.authService.signUp(phone: _phone.text, password: _password.text, referralCode: _referralCode.text);
       } else {
         await widget.authService.signIn(phone: _phone.text, password: _password.text);
       }
@@ -58,6 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final code = data is Map ? data['error'] : null;
       final message = switch (code) {
         'phone_already_registered' => 'رقم الهاتف مسجل مسبقاً. سجّل الدخول بدلاً من إنشاء حساب جديد.',
+        'invalid_referral_code' => 'رمز الإحالة غير صحيح. اتركه فارغاً أو تحقق منه.',
         'invalid_credentials' => 'رقم الهاتف أو كلمة المرور غير صحيحة.',
         'rate_limited' => 'تم تجاوز عدد المحاولات. انتظر 15 دقيقة ثم حاول مجدداً.',
         'validation_error' => data is Map && data['message'] is String
@@ -227,6 +230,16 @@ class _LoginScreenState extends State<LoginScreen> {
                         if (_register) ...[
                           const SizedBox(height: 14),
                           TextFormField(
+                            controller: _referralCode,
+                            textCapitalization: TextCapitalization.characters,
+                            decoration: const InputDecoration(
+                              labelText: 'رمز دعوة صديق (اختياري)',
+                              prefixIcon: Icon(Icons.card_giftcard_outlined),
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextFormField(
                             controller: _confirm,
                             obscureText: true,
                             decoration: const InputDecoration(
@@ -268,6 +281,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     _message = null;
                                     _password.clear();
                                     _confirm.clear();
+                                    _referralCode.clear();
                                   }),
                           child: Text(
                             _register ? 'لديك حساب؟ سجّل الدخول' : 'ليس لديك حساب؟ أنشئ حساباً',
