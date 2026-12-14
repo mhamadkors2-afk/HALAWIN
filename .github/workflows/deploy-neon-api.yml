@@ -33,7 +33,7 @@ jobs:
             -F "zip=@halawin-api.zip;type=application/zip" \
             -F 'runtime=nodejs24')"
           echo "$response"
-          deployment_id="$(echo "$response" | jq -r '.id // .deployment.id // empty')"
+          deployment_id="$(echo "$response" | jq -r '.deployment.id // .id // empty')"
           test -n "$deployment_id" || { echo "Deployment ID missing from Neon response"; exit 1; }
           echo "deployment_id=$deployment_id" >> "$GITHUB_OUTPUT"
 
@@ -42,19 +42,22 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
         run: |
           set -euo pipefail
+          status=""
           for attempt in $(seq 1 60); do
             response="$(curl -sS --fail-with-body \
               "https://console.neon.tech/api/v2/projects/mute-glitter-47485937/branches/br-cold-king-bgfpvel2/functions/halawinapi" \
               -H "Authorization: Bearer $NEON_API_KEY")"
-            status="$(echo "$response" | jq -r '.current_deployment.status // .active_deployment.status // empty')"
+            status="$(echo "$response" | jq -r '[.. | objects | (.current_deployment.status? // .active_deployment.status? // empty)] | map(select(length > 0)) | first // empty')"
             echo "Neon deployment status: ${status:-unknown}"
             if [ "$status" = "completed" ]; then break; fi
             if [ "$status" = "failed" ]; then echo "$response"; exit 1; fi
             sleep 5
           done
-          test "${status:-}" = "completed" || { echo "Deployment did not complete in time"; exit 1; }
+          test "$status" = "completed" || { echo "Deployment did not complete in time"; exit 1; }
           API_URL="https://br-cold-king-bgfpvel2-halawinapi.compute.c-9.eu-central-1.aws.neon.tech"
+          echo "Checking API health..."
           curl --fail --silent --show-error --retry 5 --retry-delay 3 "$API_URL/health"
           echo
+          echo "Checking database connectivity..."
           curl --fail --silent --show-error --retry 5 --retry-delay 3 "$API_URL/health/database"
           echo
