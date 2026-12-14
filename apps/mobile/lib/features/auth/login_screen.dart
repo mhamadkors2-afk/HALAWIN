@@ -1,13 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/auth/neon_auth_service.dart';
+import '../../core/auth/supabase_auth_service.dart';
 import '../../core/widgets/halawin_emblem.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.authService, required this.onAuthenticated});
 
-  final NeonAuthService authService;
+  final SupabaseAuthService authService;
   final VoidCallback onAuthenticated;
 
   @override
