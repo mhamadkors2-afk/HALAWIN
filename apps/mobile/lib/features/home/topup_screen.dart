@@ -1,11 +1,11 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../core/auth/neon_auth_service.dart';
+import '../../core/auth/supabase_auth_service.dart';
 
 class TopupScreen extends StatefulWidget {
   const TopupScreen({super.key, required this.authService, required this.onCompleted});
-  final NeonAuthService authService;
+  final SupabaseAuthService authService;
   final VoidCallback onCompleted;
   @override
   State<TopupScreen> createState() => _TopupScreenState();
