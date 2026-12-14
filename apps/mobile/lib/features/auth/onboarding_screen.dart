@@ -1,10 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import '../../core/auth/neon_auth_service.dart';
+import '../../core/auth/supabase_auth_service.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key, required this.authService, required this.onCompleted});
-  final NeonAuthService authService;
+  final SupabaseAuthService authService;
   final VoidCallback onCompleted;
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
