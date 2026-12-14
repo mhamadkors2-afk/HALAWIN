@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/admin_auth_service.dart';
+import 'topups_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.auth, required this.onSignOut});
@@ -124,6 +125,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ].map((item) => Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
+                  onTap: item.$1 == 'الشحن والتوكنز' ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TopupsScreen(auth: widget.auth))) : null,
                   leading: Icon(item.$2, color: Theme.of(context).colorScheme.primary),
                   title: Text(item.$1, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(item.$3),
