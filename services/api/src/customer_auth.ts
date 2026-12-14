@@ -146,9 +146,20 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
 
   routes.post('/api/v1/auth/register', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
-    const body = await c.req.json().catch(() => null) as { phone?: unknown; password?: unknown } | null;
+    const body = await c.req.json().catch(() => null) as { phone?: unknown; password?: unknown; referralCode?: unknown } | null;
     const phone = normalizeSyrianPhone(body?.phone);
     const password = body?.password;
+    const referralCode = typeof body?.referralCode === 'string' ? body.referralCode.trim().toUpperCase() : '';
+    let referrerId: string | null = null;
+    if (referralCode) {
+      if (!/^[A-Z0-9]{6,16}$/.test(referralCode)) return c.json({error:'invalid_referral_code'},400);
+      const referrer = await pool.query(
+        "SELECT id FROM public.app_users WHERE referral_code=$1 AND status='active' LIMIT 1",
+        [referralCode],
+      );
+      if (referrer.rowCount !== 1) return c.json({error:'invalid_referral_code'},404);
+      referrerId = referrer.rows[0].id as string;
+    }
     if (!phone || typeof password !== 'string' || password.length < 10 || password.length > 128) {
       return c.json({ error: 'validation_error', message: 'أدخل رقم هاتف سوري صحيحاً وكلمة مرور من 10 أحرف على الأقل.' }, 400);
     }
@@ -156,17 +167,24 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     const credentials = await makePassword(password);
     try {
       const result = await pool.query(
-        'INSERT INTO public.app_users(phone_e164,password_salt,password_hash) VALUES($1,$2,$3) RETURNING id',
-        [phone, credentials.salt, credentials.hash],
+        'INSERT INTO public.app_users(phone_e164,password_salt,password_hash,referred_by_user_id) VALUES($1,$2,$3,$4::uuid) RETURNING id,referral_code',
+        [phone, credentials.salt, credentials.hash, referrerId],
       );
+      if (referrerId) {
+        await pool.query(
+          `INSERT INTO public.referrals(referrer_user_id,referred_user_id,referral_code)
+           VALUES($1::uuid,$2::uuid,$3)`,
+          [referrerId,result.rows[0].id,referralCode],
+        );
+      }
       await pool.query(
         `INSERT INTO public.audit_logs(actor_customer_user_id,action_code,target_type,target_id,metadata)
          VALUES($1::uuid,'customer.registered','app_user',$1,$2::jsonb)`,
-        [result.rows[0].id,JSON.stringify({phone})],
+        [result.rows[0].id,JSON.stringify({phone,referrerId,referralCode:result.rows[0].referral_code})],
       );
       const session = await issueSession(pool, result.rows[0].id);
       return c.json({ token: session.token, expiresAt: session.expiresAt,
-        user: { id: result.rows[0].id, phone, profileCompleted: false } }, 201);
+        user: { id: result.rows[0].id, phone, referralCode: result.rows[0].referral_code, profileCompleted: false } }, 201);
     } catch (error) {
       if ((error as { code?: string })?.code === '23505') return c.json({ error: 'phone_already_registered' }, 409);
       console.error('Phone registration failed', error);
