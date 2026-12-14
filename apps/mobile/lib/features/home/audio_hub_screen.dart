@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:just_audio/just_audio.dart';
+import 'package:just_audio/just_audio.dart';\nimport 'radio_playback_service.dart';
 import '../../core/auth/supabase_auth_service.dart';
 import 'live_room_screen.dart';
 
@@ -12,7 +12,7 @@ class AudioHubScreen extends StatefulWidget {
 }
 
 class _AudioHubScreenState extends State<AudioHubScreen> {
-  final AudioPlayer _player = AudioPlayer();
+  final RadioPlaybackService _radio = RadioPlaybackService.instance;\n  AudioPlayer get _player => _radio.player;
   bool _loading = true;
   String? _error;
   Map<String, dynamic> _overview = {};
@@ -69,15 +69,7 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
     }
     try {
       setState(() { _error = null; _activeTitle = title; _activeUrl = 'playlist:${channel['code'] ?? ''}'; });
-      final source = ConcatenatingAudioSource(
-        children: validTracks.map((track) => AudioSource.uri(
-          Uri.parse(track['public_url'].toString()),
-          tag: track['title']?.toString() ?? title,
-        )).toList(),
-      );
-      await _player.setLoopMode(LoopMode.all);
-      await _player.setAudioSource(source);
-      await _player.play();
+      await _radio.playPlaylist(title: title, channelCode: channel['code']?.toString() ?? '', tracks: validTracks);
     } catch (e) {
       if (mounted) setState(() => _error = 'تعذر تشغيل قائمة الراديو: ${e.toString().replaceFirst('Exception: ', '')}');
     }
@@ -100,7 +92,7 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
 
   @override
   void dispose() {
-    _player.dispose();
+    // Playback is app-scoped and intentionally survives this screen being popped.
     super.dispose();
   }
 

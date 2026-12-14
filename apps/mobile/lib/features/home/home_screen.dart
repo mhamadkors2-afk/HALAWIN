@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'dart:async';\nimport 'package:flutter/material.dart';\nimport 'package:just_audio/just_audio.dart';
 
 import '../../core/auth/supabase_auth_service.dart';
 import '../../core/widgets/halawin_emblem.dart';
@@ -9,7 +9,7 @@ import 'referrals_screen.dart';
 import 'subscriptions_screen.dart';
 import 'audio_hub_screen.dart';
 import 'marketplace_screen.dart';
-import 'activities_screen.dart';
+import 'activities_screen.dart';\nimport 'radio_playback_service.dart';
 
 class HalawinPalette {
   static const Color plum = Color(0xFF7548E8);
@@ -43,7 +43,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _publicId = '';
   String? _membershipTitle;
   String? _membershipBadgeColor;
-  String? _membershipBadgeKey;
+  String? _membershipBadgeKey;\n  String _membershipProfileFrameKey = 'none';\n  Timer? _notificationTimer;\n  bool _checkingNotifications = false;\n  int _lastNotificationId = 0;\n  int _unreadNotifications = 0;
   Map<String, String> _balances = {};
   List<Map<String, dynamic>> _transactions = [];
   Map<String, dynamic> _overview = {};
@@ -51,10 +51,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _loadAccount();
+    _loadAccount();\n    WidgetsBinding.instance.addPostFrameCallback((_) => _pollNotifications(initial: true));\n    _notificationTimer = Timer.periodic(const Duration(seconds: 25), (_) => _pollNotifications());
   }
 
-  Future<void> _loadAccount() async {
+  @override\n  void dispose() {\n    _notificationTimer?.cancel();\n    super.dispose();\n  }\n\n  Future<void> _pollNotifications({bool initial = false}) async {\n    if (widget.authService == null || _checkingNotifications) return;\n    _checkingNotifications = true;\n    try {\n      final data = await widget.authService!.getNotifications(afterId: initial ? 0 : _lastNotificationId);\n      final rows = data['notifications'] is List ? (data['notifications'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];\n      final fresh = rows.where((row) => (int.tryParse(row['id']?.toString() ?? '') ?? 0) > _lastNotificationId).toList();\n      for (final row in rows) {\n        final id = int.tryParse(row['id']?.toString() ?? '') ?? 0;\n        if (id > _lastNotificationId) _lastNotificationId = id;\n      }\n      if (!mounted) return;\n      setState(() => _unreadNotifications = int.tryParse(data['unreadCount']?.toString() ?? '0') ?? 0);\n      if (!initial && fresh.isNotEmpty) {\n        final latest = fresh.last;\n        ScaffoldMessenger.of(context).showSnackBar(SnackBar(\n          behavior: SnackBarBehavior.floating,\n          duration: const Duration(seconds: 5),\n          content: Row(children: [\n            const Icon(Icons.notifications_active_rounded, color: Color(0xFFFFB547)),\n            const SizedBox(width: 10),\n            Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [\n              Text(latest['title']?.toString() ?? 'إشعار جديد', style: const TextStyle(fontWeight: FontWeight.w900)),\n              if ((latest['body']?.toString() ?? '').isNotEmpty) Text(latest['body'].toString(), maxLines: 2, overflow: TextOverflow.ellipsis),\n            ])),\n          ]),\n        ));\n      }\n    } catch (_) {\n      // Notification polling must not block the rest of the app.\n    } finally { _checkingNotifications = false; }\n  }\n\n  Future<void> _showNotifications() async {\n    if (widget.authService == null) return;\n    try {\n      final data = await widget.authService!.getNotifications(afterId: 0);\n      final rows = data['notifications'] is List ? (data['notifications'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList().reversed.toList() : <Map<String, dynamic>>[];\n      if (!mounted) return;\n      await showModalBottomSheet<void>(\n        context: context, isScrollControlled: true, showDragHandle: true,\n        builder: (sheetContext) => SafeArea(child: SizedBox(\n          height: MediaQuery.of(sheetContext).size.height * .68,\n          child: Column(children: [\n            const Padding(padding: EdgeInsets.all(14), child: Text('الإشعارات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900))),\n            Expanded(child: rows.isEmpty ? const Center(child: Text('لا توجد إشعارات حالياً.')) : ListView.separated(\n              itemCount: rows.length, separatorBuilder: (_, __) => const Divider(height: 1),\n              itemBuilder: (_, index) {\n                final row = rows[index];\n                final id = int.tryParse(row['id']?.toString() ?? '') ?? 0;\n                final read = row['read_at'] != null;\n                return ListTile(\n                  leading: CircleAvatar(backgroundColor: read ? Colors.grey.withValues(alpha: .12) : HalawinPalette.teal.withValues(alpha: .16), child: Icon(read ? Icons.notifications_none_rounded : Icons.notifications_active_rounded, color: read ? Colors.grey : HalawinPalette.plum)),\n                  title: Text(row['title']?.toString() ?? 'إشعار', style: TextStyle(fontWeight: read ? FontWeight.w500 : FontWeight.w900)),\n                  subtitle: Text(row['body']?.toString() ?? ''),\n                  onTap: read || id <= 0 ? null : () async { await widget.authService!.markNotificationRead(id); if (sheetContext.mounted) Navigator.pop(sheetContext); await _pollNotifications(initial: true); },\n                );\n              },\n            )),\n          ]),\n        )),\n      );\n    } catch (_) {\n      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحميل الإشعارات.')));\n    }\n  }\n\n  Future<void> _loadAccount() async {
     if (widget.authService == null) {
       if (mounted) setState(() => _loading = false);
       return;
@@ -92,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _publicId = user is Map ? (user['public_id'] ?? '').toString() : '';
         _membershipTitle = user is Map && user['membership_title'] != null ? user['membership_title'].toString() : null;
         _membershipBadgeColor = user is Map && user['membership_badge_color'] != null ? user['membership_badge_color'].toString() : null;
-        _membershipBadgeKey = user is Map && user['membership_badge_key'] != null ? user['membership_badge_key'].toString() : null;
+        _membershipBadgeKey = user is Map && user['membership_badge_key'] != null ? user['membership_badge_key'].toString() : null;\n        _membershipProfileFrameKey = user is Map ? (user['membership_profile_frame_key']?.toString() ?? 'none') : 'none';
         _balances = balances;
         _transactions = history;
         _overview = overview;
@@ -256,7 +256,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: Column(\n        mainAxisSize: MainAxisSize.min,\n        children: [\n          _radioMiniControl(),\n          NavigationBar(
         backgroundColor: Theme.of(context).colorScheme.surface,
         indicatorColor: HalawinPalette.teal.withValues(alpha: .18),
         selectedIndex: _selectedIndex,
@@ -381,10 +381,23 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Padding(
               padding: const EdgeInsets.all(18),
               child: Row(children: [
-                const CircleAvatar(
-                  radius: 28,
-                  backgroundColor: HalawinPalette.plum,
-                  child: Icon(Icons.person_rounded, color: Colors.white, size: 30),
+                Container(
+                  width: 62, height: 62, padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: _membershipProfileFrameKey == 'none' ? null : LinearGradient(colors: switch (_membershipProfileFrameKey) {
+                      'royal' => const [Color(0xFFFFD978), Color(0xFF9B6B22), Color(0xFFFFE7A8)],
+                      'aurora' => const [Color(0xFF21D4C2), Color(0xFF7548E8), Color(0xFFB7A1FF)],
+                      'gold' => const [Color(0xFFFFE6A0), Color(0xFFB57A20), Color(0xFFFFD36B)],
+                      _ => const [Color(0xFFC9A7FF), Color(0xFF7548E8), Color(0xFF4A2B9A)],
+                    }),
+                    border: _membershipProfileFrameKey == 'none' ? Border.all(color: Theme.of(context).colorScheme.outlineVariant) : null,
+                    boxShadow: _membershipProfileFrameKey == 'none' ? null : [BoxShadow(color: HalawinPalette.plum.withValues(alpha: .22), blurRadius: 13, spreadRadius: 1)],
+                  ),
+                  child: const CircleAvatar(
+                    backgroundColor: HalawinPalette.plum,
+                    child: Icon(Icons.person_rounded, color: Colors.white, size: 30),
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
