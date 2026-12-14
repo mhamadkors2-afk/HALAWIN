@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/auth/neon_auth_service.dart';
+import '../../core/auth/supabase_auth_service.dart';
 import '../home/home_screen.dart';
 import 'login_screen.dart';
 import 'onboarding_screen.dart';
@@ -7,7 +7,7 @@ import 'welcome_screen.dart';
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key, required this.authService});
-  final NeonAuthService authService;
+  final SupabaseAuthService authService;
   @override
   State<AuthGate> createState() => _AuthGateState();
 }
