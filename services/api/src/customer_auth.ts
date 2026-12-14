@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, randomInt, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { SignJWT, jwtVerify, type JWTPayload, type JWTVerifyGetKey } from 'jose';
 import type { Pool } from 'pg';
@@ -689,6 +689,580 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
       console.error('Manual token adjustment failed',error);
       return c.json({error:'token_adjustment_failed'},500);
     } finally { client.release(); }
+  });
+
+
+  routes.get('/api/v1/wheel', async (c) => {
+    if (!pool) return c.json({error:'service_not_configured'},503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const profile=await pool.query('SELECT profile_completed FROM public.app_users WHERE id=$1::uuid',[userId]);
+    if(profile.rows[0]?.profile_completed!==true)return c.json({error:'profile_incomplete'},403);
+    const configResult=await pool.query(
+      `SELECT c.title,c.enabled,c.token_cost::text,c.daily_free_spins,c.current_version_id,
+              v.version_number
+       FROM public.wheel_configs c LEFT JOIN public.wheel_probability_versions v ON v.id=c.current_version_id
+       WHERE c.id=1`,
+    );
+    const config=configResult.rows[0];
+    if(!config || !config.enabled || !config.current_version_id) {
+      return c.json({wheel:{enabled:false,title:config?.title??'عجلة جوائز HALAWIN',tokenCost:config?.token_cost??'0',dailyFreeSpins:config?.daily_free_spins??0},segments:[]});
+    }
+    const [segmentsResult,grantsResult,dailyResult,balancesResult]=await Promise.all([
+      pool.query(
+        `SELECT s.id,s.code,s.label,s.prize_type,s.prize_value::text,s.probability_bps,s.image_url,
+                CASE WHEN s.inventory_id IS NULL OR i.stock_total IS NULL THEN true
+                     ELSE i.stock_remaining>0 END AS available
+         FROM public.wheel_segments s
+         LEFT JOIN public.wheel_prize_inventory i ON i.id=s.inventory_id
+         WHERE s.version_id=$1::uuid AND s.is_active=true
+           AND (s.starts_at IS NULL OR s.starts_at<=now())
+           AND (s.ends_at IS NULL OR s.ends_at>now())
+           AND (s.inventory_id IS NULL OR i.is_active=true)
+         ORDER BY s.code`,
+        [config.current_version_id],
+      ),
+      pool.query(
+        `SELECT count(*)::int AS count FROM public.user_free_spins
+         WHERE user_id=$1::uuid AND consumed_at IS NULL AND (expires_at IS NULL OR expires_at>now())`,
+        [userId],
+      ),
+      pool.query(
+        'SELECT used_count FROM public.wheel_daily_spin_usage WHERE user_id=$1::uuid AND spin_date=CURRENT_DATE',
+        [userId],
+      ),
+      pool.query(
+        `SELECT unit_code,balance::text FROM public.ledger_account_balances
+         WHERE owner_user_id=$1::uuid AND unit_code IN ('TOKENS','WALLET','POINTS')`,
+        [userId],
+      ),
+    ]);
+    const available=segmentsResult.rows.filter((row:any)=>row.available);
+    const totalWeight=available.reduce((sum:number,row:any)=>sum+Number(row.probability_bps),0);
+    const segments=available.map((row:any)=>({
+      id:row.id,code:row.code,label:row.label,prizeType:row.prize_type,
+      prizeValue:row.prize_value,probabilityBps:row.probability_bps,
+      effectiveProbability:totalWeight>0?Number(row.probability_bps)/totalWeight:0,
+      imageUrl:row.image_url,
+    }));
+    const balanceMap:Record<string,string>={};
+    for(const row of balancesResult.rows)balanceMap[row.unit_code]=row.balance;
+    const dailyUsed=dailyResult.rows[0]?.used_count??0;
+    return c.json({
+      wheel:{enabled:true,title:config.title,tokenCost:config.token_cost,dailyFreeSpins:config.daily_free_spins,
+        dailyFreeRemaining:Math.max(0,Number(config.daily_free_spins)-Number(dailyUsed)),
+        grantedFreeSpins:Number(grantsResult.rows[0]?.count??0),version:config.version_number,
+        tokenBalance:balanceMap.TOKENS??'0',walletBalance:balanceMap.WALLET??'0'},
+      segments,
+    });
+  });
+
+  routes.get('/api/v1/wheel/history', async (c) => {
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const result=await pool.query(
+      `SELECT id,result_snapshot,free_spin_source,token_cost::text,created_at
+       FROM public.wheel_spins WHERE user_id=$1::uuid ORDER BY created_at DESC LIMIT 30`,
+      [userId],
+    );
+    return c.json({spins:result.rows});
+  });
+
+  routes.post('/api/v1/wheel/spin', async (c) => {
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const body=await c.req.json().catch(()=>null) as {idempotencyKey?:unknown}|null;
+    const key=typeof body?.idempotencyKey==='string'?body.idempotencyKey.trim():'';
+    if(key.length<8||key.length>160)return c.json({error:'idempotency_key_required'},400);
+    const replay=await pool.query(
+      `SELECT id,result_snapshot,free_spin_source,token_cost::text,created_at
+       FROM public.wheel_spins WHERE user_id=$1::uuid AND idempotency_key=$2`,
+      [userId,key],
+    );
+    if(replay.rowCount===1)return c.json({success:true,spin:replay.rows[0],replayed:true});
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const profile=await client.query('SELECT profile_completed FROM public.app_users WHERE id=$1::uuid FOR UPDATE',[userId]);
+      if(profile.rows[0]?.profile_completed!==true){await client.query('ROLLBACK');return c.json({error:'profile_incomplete'},403);}
+      const cfg=await client.query('SELECT * FROM public.wheel_configs WHERE id=1 FOR UPDATE');
+      const config=cfg.rows[0];
+      if(!config?.enabled||!config.current_version_id){await client.query('ROLLBACK');return c.json({error:'wheel_unavailable'},409);}
+      const previous=await client.query(
+        'SELECT id,result_snapshot FROM public.wheel_spins WHERE user_id=$1::uuid AND idempotency_key=$2',
+        [userId,key],
+      );
+      if(previous.rowCount===1){await client.query('COMMIT');return c.json({success:true,spin:previous.rows[0],replayed:true});}
+
+      let freeSource:'granted'|'daily'|'tokens'='tokens';
+      let freeGrantId:string|null=null;
+      const grant=await client.query(
+        `SELECT id FROM public.user_free_spins
+         WHERE user_id=$1::uuid AND consumed_at IS NULL AND (expires_at IS NULL OR expires_at>now())
+         ORDER BY expires_at NULLS LAST,created_at FOR UPDATE SKIP LOCKED LIMIT 1`,
+        [userId],
+      );
+      if(grant.rowCount===1){
+        freeSource='granted';freeGrantId=grant.rows[0].id;
+      }else{
+        await client.query(
+          `INSERT INTO public.wheel_daily_spin_usage(user_id,spin_date,used_count)
+           VALUES($1::uuid,CURRENT_DATE,0) ON CONFLICT(user_id,spin_date) DO NOTHING`,
+          [userId],
+        );
+        const daily=await client.query(
+          'SELECT used_count FROM public.wheel_daily_spin_usage WHERE user_id=$1::uuid AND spin_date=CURRENT_DATE FOR UPDATE',
+          [userId],
+        );
+        if(Number(daily.rows[0]?.used_count??0)<Number(config.daily_free_spins)){
+          freeSource='daily';
+          await client.query(
+            'UPDATE public.wheel_daily_spin_usage SET used_count=used_count+1,updated_at=now() WHERE user_id=$1::uuid AND spin_date=CURRENT_DATE',
+            [userId],
+          );
+        }
+      }
+
+      let userTokenAccount:any=null;
+      let reserveTokenAccount:any=null;
+      if(freeSource==='tokens'){
+        const cost=BigInt(String(config.token_cost));
+        if(cost<=0n){await client.query('ROLLBACK');return c.json({error:'paid_spins_disabled'},409);}
+        await client.query(
+          `INSERT INTO public.ledger_accounts(owner_user_id,unit_code,account_kind)
+           VALUES($1::uuid,'TOKENS','user')
+           ON CONFLICT(owner_user_id,unit_code) WHERE owner_user_id IS NOT NULL DO NOTHING`,
+          [userId],
+        );
+        const tokenAccount=await client.query(
+          `SELECT a.id,b.balance::text AS balance FROM public.ledger_accounts a
+           JOIN public.ledger_account_balances b ON b.account_id=a.id
+           WHERE a.owner_user_id=$1::uuid AND a.unit_code='TOKENS' FOR UPDATE OF a`,
+          [userId],
+        );
+        userTokenAccount=tokenAccount.rows[0];
+        if(!userTokenAccount||BigInt(userTokenAccount.balance??'0')<cost){
+          await client.query('ROLLBACK');
+          return c.json({error:'insufficient_tokens',requiredTokens:String(cost)},409);
+        }
+        const reserve=await client.query(
+          `SELECT id FROM public.ledger_accounts WHERE account_kind='system'
+           AND account_code='platform_reserve' AND unit_code='TOKENS' FOR UPDATE`,
+        );
+        reserveTokenAccount=reserve.rows[0];
+        if(!reserveTokenAccount)throw new Error('token_reserve_account_missing');
+      }
+
+      const segmentResult=await client.query(
+        `SELECT s.*,CASE WHEN s.inventory_id IS NULL OR i.stock_total IS NULL THEN true
+                         ELSE i.stock_remaining>0 END AS available
+         FROM public.wheel_segments s
+         LEFT JOIN public.wheel_prize_inventory i ON i.id=s.inventory_id
+         WHERE s.version_id=$1::uuid AND s.is_active=true
+           AND (s.starts_at IS NULL OR s.starts_at<=now())
+           AND (s.ends_at IS NULL OR s.ends_at>now())
+           AND (s.inventory_id IS NULL OR i.is_active=true)
+         ORDER BY s.code FOR UPDATE OF s`,
+        [config.current_version_id],
+      );
+      const eligible=segmentResult.rows.filter((row:any)=>row.available);
+      const totalWeight=eligible.reduce((sum:number,row:any)=>sum+Number(row.probability_bps),0);
+      if(totalWeight<=0){await client.query('ROLLBACK');return c.json({error:'no_available_prizes'},409);}
+      let draw=randomInt(totalWeight);
+      let selected:any=null;
+      for(const row of eligible){draw-=Number(row.probability_bps);if(draw<0){selected=row;break;}}
+      if(!selected)selected=eligible[eligible.length-1];
+      if(selected.inventory_id){
+        const inv=await client.query(
+          'SELECT stock_total,stock_remaining FROM public.wheel_prize_inventory WHERE id=$1::uuid FOR UPDATE',
+          [selected.inventory_id],
+        );
+        if(inv.rowCount!==1||!inv.rows[0].is_active||
+          (inv.rows[0].stock_total!==null&&Number(inv.rows[0].stock_remaining)<=0)){
+          await client.query('ROLLBACK');return c.json({error:'prize_stock_changed_retry'},409);
+        }
+        if(inv.rows[0].stock_total!==null){
+          await client.query(
+            'UPDATE public.wheel_prize_inventory SET stock_remaining=stock_remaining-1,updated_at=now() WHERE id=$1::uuid',
+            [selected.inventory_id],
+          );
+        }
+      }
+
+      const spinId=randomUUID();
+      const tokenCost=freeSource==='tokens'?BigInt(String(config.token_cost)):0n;
+      let costTxId:string|null=null;
+      let prizeTxId:string|null=null;
+      async function postLedger(unit:string,type:string,sourceType:string,sourceId:string,idempotency:string,
+        debitAccount:string,creditAccount:string,amount:string,metadata:Record<string,unknown>){
+        const tx=await client.query(
+          `INSERT INTO public.ledger_transactions
+           (unit_code,transaction_type,source_type,source_id,idempotency_key,status,actor_customer_user_id,metadata)
+           VALUES($1,$2,$3,$4,$5,'draft',$6::uuid,$7::jsonb) RETURNING id`,
+          [unit,type,sourceType,sourceId,idempotency,userId,JSON.stringify(metadata)],
+        );
+        await client.query(
+          `INSERT INTO public.ledger_entries(transaction_id,account_id,unit_code,side,amount)
+           VALUES($1::uuid,$2::uuid,$3,'debit',$5::bigint),($1::uuid,$4::uuid,$3,'credit',$5::bigint)`,
+          [tx.rows[0].id,debitAccount,unit,creditAccount,amount],
+        );
+        await client.query("UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",[tx.rows[0].id]);
+        return tx.rows[0].id as string;
+      }
+
+      if(freeSource==='tokens'){
+        costTxId=await postLedger('TOKENS','wheel_spin_cost','wheel_spin_cost',spinId,
+          `wheel:${spinId}:cost`,userTokenAccount.id,reserveTokenAccount.id,String(tokenCost),{wheelVersion:config.current_version_id});
+      }
+
+      const prizeType=String(selected.prize_type);
+      const prizeValue=BigInt(String(selected.prize_value));
+      let prizeName=String(selected.label);
+      if(prizeType==='TOKENS'||prizeType==='POINTS'||prizeType==='WALLET_CREDIT'){
+        const unit=prizeType==='TOKENS'?'TOKENS':prizeType==='POINTS'?'POINTS':'WALLET';
+        await client.query(
+          `INSERT INTO public.ledger_accounts(owner_user_id,unit_code,account_kind)
+           VALUES($1::uuid,$2,'user')
+           ON CONFLICT(owner_user_id,unit_code) WHERE owner_user_id IS NOT NULL DO NOTHING`,
+          [userId,unit],
+        );
+        const userAccount=await client.query(
+          'SELECT id FROM public.ledger_accounts WHERE owner_user_id=$1::uuid AND unit_code=$2 AND account_kind=\'user\' FOR UPDATE',
+          [userId,unit],
+        );
+        const systemCode=unit==='TOKENS'?'tokens_issuance':unit==='POINTS'?'points_issuance':'platform_reserve';
+        const system=await client.query(
+          'SELECT id FROM public.ledger_accounts WHERE account_code=$1 AND unit_code=$2 AND account_kind=\'system\' FOR UPDATE',
+          [systemCode,unit],
+        );
+        if(!userAccount.rows[0]||!system.rows[0])throw new Error('prize_ledger_accounts_missing');
+        prizeTxId=await postLedger(unit,`wheel_prize_${unit.toLowerCase()}`,'wheel_spin_prize',
+          `${spinId}:${unit.toLowerCase()}`,`wheel:${spinId}:prize:${unit}`,
+          system.rows[0].id,userAccount.rows[0].id,String(prizeValue),{segmentId:selected.id,label:prizeName});
+      }
+
+      const snapshot={
+        segmentId:selected.id,code:selected.code,label:prizeName,prizeType,
+        prizeValue:prizeValue.toString(),configuredProbabilityBps:Number(selected.probability_bps),
+        effectiveProbability:Number(selected.probability_bps)/totalWeight,
+      };
+      await client.query(
+        `INSERT INTO public.wheel_spins
+         (id,user_id,version_id,segment_id,free_spin_source,token_cost,result_snapshot,idempotency_key,
+          cost_ledger_transaction_id,prize_ledger_transaction_id)
+         VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6::bigint,$7::jsonb,$8,$9::uuid,$10::uuid)`,
+        [spinId,userId,config.current_version_id,selected.id,freeSource,tokenCost.toString(),
+          JSON.stringify(snapshot),key,costTxId,prizeTxId],
+      );
+      if(freeGrantId){
+        await client.query(
+          'UPDATE public.user_free_spins SET consumed_at=now(),spin_id=$2::uuid WHERE id=$1::uuid',
+          [freeGrantId,spinId],
+        );
+      }
+
+      let claim:any=null;
+      if(['PHYSICAL','COUPON','SUBSCRIPTION'].includes(prizeType)){
+        const claimCode=randomBytes(8).toString('hex').toUpperCase();
+        const claimResult=await client.query(
+          `INSERT INTO public.wheel_prize_claims
+           (spin_id,user_id,prize_type,prize_name,prize_value,inventory_id,claim_code)
+           VALUES($1::uuid,$2::uuid,$3,$4,$5::bigint,$6::uuid,$7)
+           RETURNING id,status,claim_code`,
+          [spinId,userId,prizeType,prizeName,prizeValue.toString(),selected.inventory_id,claimCode],
+        );
+        claim=claimResult.rows[0];
+      }else if(prizeType==='FREE_SPIN'){
+        await client.query(
+          `INSERT INTO public.user_free_spins(user_id,source_type,source_id)
+           VALUES($1::uuid,'prize',$2)`,
+          [userId,spinId],
+        );
+      }
+      await client.query(
+        `INSERT INTO public.audit_logs(actor_customer_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'wheel.spin','wheel_spin',$2,$3::jsonb)`,
+        [userId,spinId,JSON.stringify({freeSpinSource:freeSource,tokenCost:tokenCost.toString(),result:snapshot})],
+      );
+      await client.query('COMMIT');
+      return c.json({success:true,spin:{id:spinId,result:snapshot,freeSpinSource:freeSource,
+        tokenCost:tokenCost.toString(),claim}});
+    }catch(error){
+      await client.query('ROLLBACK').catch(()=>undefined);
+      if((error as {code?:string})?.code==='23505'){
+        const replay=await pool.query(
+          'SELECT id,result_snapshot,free_spin_source,token_cost::text,created_at FROM public.wheel_spins WHERE user_id=$1::uuid AND idempotency_key=$2',
+          [userId,key],
+        );
+        if(replay.rowCount===1)return c.json({success:true,spin:replay.rows[0],replayed:true});
+      }
+      console.error('Wheel spin failed',error);
+      return c.json({error:'wheel_spin_failed'},500);
+    }finally{client.release();}
+  });
+
+  routes.get('/api/v1/prizes/claims',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const result=await pool.query(
+      `SELECT id,prize_type,prize_name,prize_value::text,status,claim_code,admin_note,
+              delivery_reference,created_at,delivered_at
+       FROM public.wheel_prize_claims WHERE user_id=$1::uuid ORDER BY created_at DESC LIMIT 50`,
+      [userId],
+    );
+    return c.json({claims:result.rows});
+  });
+
+  routes.get('/api/v1/admin/wheel',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'wheel.read'))return c.json({error:'forbidden'},403);
+    const [config,inventory,claims]=await Promise.all([
+      pool.query(
+        `SELECT c.*,v.version_number FROM public.wheel_configs c
+         LEFT JOIN public.wheel_probability_versions v ON v.id=c.current_version_id WHERE c.id=1`,
+      ),
+      pool.query('SELECT * FROM public.wheel_prize_inventory ORDER BY created_at DESC LIMIT 200'),
+      pool.query(`SELECT status,count(*)::text AS count FROM public.wheel_prize_claims GROUP BY status`),
+    ]);
+    let segments=[];
+    const versionId=config.rows[0]?.current_version_id;
+    if(versionId){
+      const rows=await pool.query(
+        `SELECT s.*,i.title AS inventory_title,i.stock_total,i.stock_remaining
+         FROM public.wheel_segments s LEFT JOIN public.wheel_prize_inventory i ON i.id=s.inventory_id
+         WHERE s.version_id=$1::uuid ORDER BY s.code`,[versionId],
+      );
+      segments=rows.rows;
+    }
+    return c.json({config:config.rows[0]??null,inventory:inventory.rows,claimsSummary:claims.rows,segments});
+  });
+
+  routes.post('/api/v1/admin/wheel/inventory',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'prizes.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const code=typeof body?.code==='string'?body.code.trim():'';
+    const title=typeof body?.title==='string'?body.title.trim():'';
+    const category=body?.category;
+    const total=body?.stockTotal===null||body?.stockTotal===undefined?null:Number(body.stockTotal);
+    const remaining=body?.stockRemaining===undefined?(total??0):Number(body.stockRemaining);
+    const cost=Number(body?.unitCostSyp??0),estimated=Number(body?.estimatedValueSyp??0);
+    const funding=body?.fundingSource??'admin';
+    if(!/^[a-z0-9_-]{2,60}$/.test(code)||!title||title.length>160||
+       !['physical','coupon','other'].includes(String(category))||
+       (total!==null&&(!Number.isSafeInteger(total)||total<0))||
+       !Number.isSafeInteger(remaining)||remaining<0||(total!==null&&remaining>total)||
+       !Number.isSafeInteger(cost)||cost<0||!Number.isSafeInteger(estimated)||estimated<0||
+       !['admin','sponsor','shared'].includes(String(funding))||
+       (funding==='sponsor'&&(typeof body?.sponsorName!=='string'||!body.sponsorName.trim()))) {
+      return c.json({error:'validation_error'},400);
+    }
+    try{
+      const result=await pool.query(
+        `INSERT INTO public.wheel_prize_inventory
+         (code,title,category,estimated_value_syp,unit_cost_syp,stock_total,stock_remaining,
+          funding_source,sponsor_name,image_url)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+        [code,title,category,estimated,cost,total,remaining,funding,body.sponsorName??null,body.imageUrl??null],
+      );
+      await pool.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'wheel.inventory_created','wheel_prize_inventory',$2,$3::jsonb)`,
+        [actor,result.rows[0].id,JSON.stringify({code,title,stockTotal:total,stockRemaining:remaining,funding})],
+      );
+      return c.json({inventory:result.rows[0]},201);
+    }catch(error){
+      if((error as {code?:string})?.code==='23505')return c.json({error:'inventory_code_exists'},409);
+      console.error('Wheel inventory create failed',error);
+      return c.json({error:'inventory_create_failed'},500);
+    }
+  });
+
+  routes.post('/api/v1/admin/wheel/versions',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'wheel.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const segments=body?.segments;
+    const allowed=['TOKENS','POINTS','WALLET_CREDIT','PHYSICAL','COUPON','SUBSCRIPTION','FREE_SPIN','NO_PRIZE'];
+    if(!Array.isArray(segments)||segments.length<2||segments.length>32||
+       segments.some((s:any)=>!s||typeof s.code!=='string'||!/^[a-z0-9_-]{2,60}$/.test(s.code)||
+         typeof s.label!=='string'||!s.label.trim()||s.label.length>120||
+         !allowed.includes(String(s.prizeType))||
+         !Number.isSafeInteger(Number(s.prizeValue))||Number(s.prizeValue)<0||
+         !Number.isInteger(Number(s.probabilityBps))||Number(s.probabilityBps)<0||Number(s.probabilityBps)>10000||
+         typeof s.isActive!=='boolean'||
+         (s.prizeType==='PHYSICAL'&&typeof s.inventoryId!=='string')||
+         (s.prizeType==='NO_PRIZE'&&Number(s.prizeValue)!==0)||
+         (s.prizeType!=='NO_PRIZE'&&Number(s.prizeValue)<=0))||
+       segments.reduce((sum:number,s:any)=>sum+Number(s.probabilityBps),0)!==10000){
+      return c.json({error:'invalid_probability_distribution_or_segments'},400);
+    }
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('halawin:wheel-version'))");
+      const next=await client.query('SELECT COALESCE(MAX(version_number),0)+1 AS version FROM public.wheel_probability_versions');
+      const version=await client.query(
+        `INSERT INTO public.wheel_probability_versions(version_number,status,notes,created_by)
+         VALUES($1,'draft',$2,$3::uuid) RETURNING id,version_number`,
+        [next.rows[0].version,typeof body.notes==='string'?body.notes:null,actor],
+      );
+      for(const segment of segments){
+        if(segment.prizeType==='PHYSICAL'){
+          const inv=await client.query('SELECT id FROM public.wheel_prize_inventory WHERE id=$1::uuid AND is_active=true',[segment.inventoryId]);
+          if(inv.rowCount!==1)throw new Error('invalid_prize_inventory');
+        }
+        await client.query(
+          `INSERT INTO public.wheel_segments
+           (version_id,code,label,prize_type,prize_value,probability_bps,inventory_id,image_url,is_active)
+           VALUES($1::uuid,$2,$3,$4,$5::bigint,$6,$7::uuid,$8,$9)`,
+          [version.rows[0].id,segment.code,segment.label.trim(),segment.prizeType,String(segment.prizeValue),
+            Number(segment.probabilityBps),segment.inventoryId??null,segment.imageUrl??null,segment.isActive],
+        );
+      }
+      await client.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'wheel.probability_version_created','wheel_probability_version',$2,$3::jsonb)`,
+        [actor,version.rows[0].id,JSON.stringify({version:Number(version.rows[0].version_number),segments:segments.length,totalProbabilityBps:10000})],
+      );
+      await client.query('COMMIT');
+      return c.json({version:version.rows[0]},201);
+    }catch(error){
+      await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Wheel version create failed',error);
+      return c.json({error:'wheel_version_create_failed'},400);
+    }finally{client.release();}
+  });
+
+  routes.put('/api/v1/admin/wheel/settings',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'wheel.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const enabled=body?.enabled;
+    const tokenCost=Number(body?.tokenCost);
+    const daily=Number(body?.dailyFreeSpins);
+    const versionId=body?.currentVersionId===null?null:body?.currentVersionId;
+    if(typeof enabled!=='boolean'||!Number.isSafeInteger(tokenCost)||tokenCost<0||
+       !Number.isInteger(daily)||daily<0||daily>100||
+       (versionId!==null&&(typeof versionId!=='string'||!/^[0-9a-f-]{36}$/i.test(versionId)))||
+       (enabled&&!versionId))return c.json({error:'validation_error'},400);
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      if(versionId){
+        const version=await client.query(
+          `SELECT v.id,COALESCE(SUM(s.probability_bps) FILTER(WHERE s.is_active),0)::int AS total,
+                  COUNT(s.id) FILTER(WHERE s.is_active)::int AS segments
+           FROM public.wheel_probability_versions v LEFT JOIN public.wheel_segments s ON s.version_id=v.id
+           WHERE v.id=$1::uuid GROUP BY v.id FOR UPDATE OF v`,[versionId],
+        );
+        if(version.rowCount!==1||version.rows[0].total!==10000||version.rows[0].segments<2){
+          await client.query('ROLLBACK');return c.json({error:'probabilities_must_total_10000'},400);
+        }
+        await client.query(
+          `UPDATE public.wheel_probability_versions SET status='archived'
+           WHERE status='current' AND id<>$1::uuid`,[versionId],
+        );
+        await client.query(
+          `UPDATE public.wheel_probability_versions SET status='current',activated_at=COALESCE(activated_at,now())
+           WHERE id=$1::uuid`,[versionId],
+        );
+      }
+      const result=await client.query(
+        `UPDATE public.wheel_configs SET enabled=$1,token_cost=$2::bigint,daily_free_spins=$3,
+         current_version_id=$4::uuid,updated_by=$5::uuid,updated_at=now()
+         WHERE id=1 RETURNING *`,
+        [enabled,tokenCost,daily,versionId,actor],
+      );
+      await client.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'wheel.settings_updated','wheel_config','1',$2::jsonb)`,
+        [actor,JSON.stringify({enabled,tokenCost,dailyFreeSpins:daily,currentVersionId:versionId})],
+      );
+      await client.query('COMMIT');
+      return c.json({config:result.rows[0]});
+    }catch(error){
+      await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Wheel settings update failed',error);
+      return c.json({error:'wheel_settings_update_failed'},500);
+    }finally{client.release();}
+  });
+
+  routes.get('/api/v1/admin/prize-claims',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'prizes.manage'))return c.json({error:'forbidden'},403);
+    const status=c.req.query('status')||null;
+    const result=await pool.query(
+      `SELECT c.*,u.phone_e164,p.display_name,i.title AS inventory_title
+       FROM public.wheel_prize_claims c JOIN public.app_users u ON u.id=c.user_id
+       LEFT JOIN public.user_profiles p ON p.user_id=u.id
+       LEFT JOIN public.wheel_prize_inventory i ON i.id=c.inventory_id
+       WHERE ($1::text IS NULL OR c.status=$1)
+       ORDER BY CASE WHEN c.status='pending_review' THEN 0 ELSE 1 END,c.created_at DESC LIMIT 200`,
+      [status],
+    );
+    return c.json({claims:result.rows});
+  });
+
+  routes.post('/api/v1/admin/prize-claims/:id/review',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'prizes.manage'))return c.json({error:'forbidden'},403);
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
+    const body=await c.req.json().catch(()=>null) as {action?:unknown;note?:unknown;deliveryReference?:unknown}|null;
+    if(!['approve','ready','deliver','cancel'].includes(String(body?.action))||
+       (body?.note!==undefined&&(typeof body.note!=='string'||body.note.length>500))||
+       (body?.action==='deliver'&&(typeof body.deliveryReference!=='string'||body.deliveryReference.trim().length<3))){
+      return c.json({error:'validation_error'},400);
+    }
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const found=await client.query('SELECT * FROM public.wheel_prize_claims WHERE id=$1::uuid FOR UPDATE',[c.req.param('id')]);
+      if(found.rowCount!==1){await client.query('ROLLBACK');return c.json({error:'claim_not_found'},404);}
+      const claim=found.rows[0];
+      const next=body.action==='approve'?'approved':body.action==='ready'?'ready_for_delivery':body.action==='deliver'?'delivered':'cancelled';
+      const allowed:Record<string,string[]>={pending_review:['approved','cancelled'],approved:['ready_for_delivery','cancelled'],ready_for_delivery:['delivered','cancelled']};
+      if(!allowed[claim.status]?.includes(next)){await client.query('ROLLBACK');return c.json({error:'invalid_claim_transition'},409);}
+      if(next==='cancelled'&&claim.inventory_id){
+        await client.query(
+          `UPDATE public.wheel_prize_inventory SET stock_remaining=stock_remaining+1,updated_at=now()
+           WHERE id=$1::uuid AND stock_total IS NOT NULL`,[claim.inventory_id],
+        );
+      }
+      await client.query(
+        `UPDATE public.wheel_prize_claims SET status=$2,admin_note=COALESCE($3,admin_note),
+         delivery_reference=COALESCE($4,delivery_reference),reviewed_by=$5::uuid,
+         reviewed_at=COALESCE(reviewed_at,now()),delivered_at=CASE WHEN $2='delivered' THEN now() ELSE delivered_at END,
+         updated_at=now() WHERE id=$1::uuid`,
+        [claim.id,next,body.note??null,body.deliveryReference??null,actor],
+      );
+      await client.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'wheel.prize_claim_status_changed','wheel_prize_claim',$2,$3::jsonb)`,
+        [actor,claim.id,JSON.stringify({from:claim.status,to:next,deliveryReference:body.deliveryReference??null})],
+      );
+      await client.query('COMMIT');
+      return c.json({success:true,status:next});
+    }catch(error){
+      await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Prize claim review failed',error);
+      return c.json({error:'claim_review_failed'},500);
+    }finally{client.release();}
   });
 
   return routes;
