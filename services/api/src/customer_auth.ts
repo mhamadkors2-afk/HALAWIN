@@ -2419,6 +2419,250 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
   });
 
 
+
+  // Admin content studio for contests, quizzes, tasks and gifts.
+  routes.get('/api/v1/admin/activities', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'content.manage'))return c.json({error:'forbidden'},403);
+    const [contests,quizzes,tasks,gifts]=await Promise.all([
+      pool.query('SELECT * FROM public.contests ORDER BY created_at DESC LIMIT 200'),
+      pool.query('SELECT q.*, (SELECT count(*)::int FROM public.quiz_questions x WHERE x.campaign_id=q.id) AS question_count FROM public.quiz_campaigns q ORDER BY q.created_at DESC LIMIT 200'),
+      pool.query('SELECT * FROM public.reward_tasks ORDER BY created_at DESC LIMIT 200'),
+      pool.query('SELECT * FROM public.gift_catalog ORDER BY sort_order,title'),
+    ]);
+    return c.json({contests:contests.rows,quizzes:quizzes.rows,tasks:tasks.rows,gifts:gifts.rows});
+  });
+
+  routes.post('/api/v1/admin/contests', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'content.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const title=typeof body?.title==='string'?body.title.trim():'';
+    const description=typeof body?.description==='string'?body.description.trim():null;
+    const status=String(body?.status??'draft');
+    const starts=body?.startsAt?Date.parse(String(body.startsAt)):null;
+    const ends=body?.endsAt?Date.parse(String(body.endsAt)):null;
+    if(!title||title.length>160||(description&&description.length>2000)||
+       !['draft','scheduled','active','closed','drawn','archived'].includes(status)||
+       (starts!==null&&!Number.isFinite(starts))||(ends!==null&&!Number.isFinite(ends))||
+       (starts!==null&&ends!==null&&ends<=starts))return c.json({error:'validation_error'},400);
+    const result=await pool.query(
+      `INSERT INTO public.contests(title,description,status,starts_at,ends_at,rules,created_by)
+       VALUES($1,$2,$3,$4::timestamptz,$5::timestamptz,$6::jsonb,$7::uuid)
+       RETURNING id,title,description,status,starts_at,ends_at`,
+      [title,description,status,starts===null?null:new Date(starts).toISOString(),ends===null?null:new Date(ends).toISOString(),JSON.stringify(body?.rules??{}),actor],
+    );
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'content.contest_created','contest',$2,$3::jsonb)`,
+      [actor,result.rows[0].id,JSON.stringify({title,status})],
+    );
+    return c.json({contest:result.rows[0]},201);
+  });
+
+  routes.put('/api/v1/admin/contests/:id/status', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'content.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const status=String(body?.status??'');
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id'))||!['draft','scheduled','active','closed','drawn','archived'].includes(status))return c.json({error:'validation_error'},400);
+    const result=await pool.query('UPDATE public.contests SET status=$2 WHERE id=$1::uuid RETURNING id,status',[c.req.param('id'),status]);
+    if(!result.rowCount)return c.json({error:'contest_not_found'},404);
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'content.contest_status_changed','contest',$2,$3::jsonb)`,
+      [actor,c.req.param('id'),JSON.stringify({status})],
+    );
+    return c.json({contest:result.rows[0]});
+  });
+
+  routes.post('/api/v1/admin/quizzes', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'content.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const title=typeof body?.title==='string'?body.title.trim():'';
+    const description=typeof body?.description==='string'?body.description.trim():null;
+    const status=String(body?.status??'draft');
+    const reward=body?.pointsReward===undefined?0:positiveInt(body.pointsReward)??(Number(body.pointsReward)===0?0:null);
+    const starts=body?.startsAt?Date.parse(String(body.startsAt)):null;
+    const ends=body?.endsAt?Date.parse(String(body.endsAt)):null;
+    const questions=body?.questions;
+    if(!title||title.length>160||(description&&description.length>2000)||
+       !['draft','scheduled','active','closed','archived'].includes(status)||reward===null||
+       (starts!==null&&!Number.isFinite(starts))||(ends!==null&&!Number.isFinite(ends))||
+       (starts!==null&&ends!==null&&ends<=starts)||!Array.isArray(questions)||questions.length<1||questions.length>50||
+       questions.some((q:any)=>typeof q?.questionText!=='string'||!q.questionText.trim()||q.questionText.length>1000||
+         !Array.isArray(q.options)||q.options.length<2||q.options.length>6||
+         q.options.some((x:any)=>typeof x!=='string'||!x.trim()||x.length>300)||
+         !Number.isInteger(q.correctOptionIndex)||q.correctOptionIndex<0||q.correctOptionIndex>=q.options.length)){
+      return c.json({error:'validation_error'},400);
+    }
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const campaign=await client.query(
+        `INSERT INTO public.quiz_campaigns(title,description,status,starts_at,ends_at,points_reward,created_by)
+         VALUES($1,$2,$3,$4::timestamptz,$5::timestamptz,$6::bigint,$7::uuid)
+         RETURNING id,title,status,points_reward::text`,
+        [title,description,status,starts===null?null:new Date(starts).toISOString(),ends===null?null:new Date(ends).toISOString(),String(reward),actor],
+      );
+      for(let index=0;index<questions.length;index++){
+        const q=questions[index];
+        await client.query(
+          `INSERT INTO public.quiz_questions(campaign_id,question_text,options,correct_option_index,sort_order)
+           VALUES($1::uuid,$2,$3::jsonb,$4,$5)`,
+          [campaign.rows[0].id,q.questionText.trim(),JSON.stringify(q.options),q.correctOptionIndex,index],
+        );
+      }
+      await client.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'content.quiz_created','quiz_campaign',$2,$3::jsonb)`,
+        [actor,campaign.rows[0].id,JSON.stringify({title,questionCount:questions.length,status})],
+      );
+      await client.query('COMMIT');
+      return c.json({campaign:campaign.rows[0],questionCount:questions.length},201);
+    }catch(error){
+      await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Quiz campaign creation failed',error);return c.json({error:'quiz_create_failed'},500);
+    }finally{client.release();}
+  });
+
+  routes.put('/api/v1/admin/quizzes/:id/status', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'content.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const status=String(body?.status??'');
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id'))||!['draft','scheduled','active','closed','archived'].includes(status))return c.json({error:'validation_error'},400);
+    const result=await pool.query('UPDATE public.quiz_campaigns SET status=$2 WHERE id=$1::uuid RETURNING id,status',[c.req.param('id'),status]);
+    if(!result.rowCount)return c.json({error:'quiz_not_found'},404);
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'content.quiz_status_changed','quiz_campaign',$2,$3::jsonb)`,
+      [actor,c.req.param('id'),JSON.stringify({status})],
+    );
+    return c.json({campaign:result.rows[0]});
+  });
+
+  routes.post('/api/v1/admin/tasks', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'content.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const code=typeof body?.code==='string'?body.code.trim().toLowerCase():'';
+    const title=typeof body?.title==='string'?body.title.trim():'';
+    const description=typeof body?.description==='string'?body.description.trim():null;
+    const taskType=String(body?.taskType??'');
+    const target=positiveInt(body?.targetValue);
+    const reward=body?.rewardPoints===undefined?0:positiveInt(body.rewardPoints)??(Number(body.rewardPoints)===0?0:null);
+    const active=body?.isActive;
+    if(!/^[a-z0-9][a-z0-9_-]{1,59}$/.test(code)||!title||title.length>140||(description&&description.length>1000)||
+       !['profile_complete','qualified_referrals','quiz_completed','contest_entries','market_delivered'].includes(taskType)||
+       !target||reward===null||typeof active!=='boolean')return c.json({error:'validation_error'},400);
+    try{
+      const result=await pool.query(
+        `INSERT INTO public.reward_tasks(code,title,description,task_type,target_value,reward_points,is_active)
+         VALUES($1,$2,$3,$4,$5::bigint,$6::bigint,$7)
+         RETURNING id,code,title,task_type,target_value::text,reward_points::text,is_active`,
+        [code,title,description,taskType,target.toString(),String(reward),active],
+      );
+      await pool.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'content.task_created','reward_task',$2,$3::jsonb)`,
+        [actor,result.rows[0].id,JSON.stringify({code,taskType,rewardPoints:String(reward),active})],
+      );
+      return c.json({task:result.rows[0]},201);
+    }catch(error){
+      if((error as {code?:string})?.code==='23505')return c.json({error:'task_code_exists'},409);
+      console.error('Task creation failed',error);return c.json({error:'task_create_failed'},500);
+    }
+  });
+
+  routes.put('/api/v1/admin/tasks/:id', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'content.manage'))return c.json({error:'forbidden'},403);
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
+    const body=await c.req.json().catch(()=>null) as any;
+    if(typeof body?.isActive!=='boolean')return c.json({error:'validation_error'},400);
+    const result=await pool.query('UPDATE public.reward_tasks SET is_active=$2 WHERE id=$1::uuid RETURNING id,is_active',[c.req.param('id'),body.isActive]);
+    if(!result.rowCount)return c.json({error:'task_not_found'},404);
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'content.task_status_changed','reward_task',$2,$3::jsonb)`,
+      [actor,c.req.param('id'),JSON.stringify({isActive:body.isActive})],
+    );
+    return c.json({task:result.rows[0]});
+  });
+
+  routes.post('/api/v1/admin/gifts', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'content.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const code=typeof body?.code==='string'?body.code.trim().toLowerCase():'';
+    const title=typeof body?.title==='string'?body.title.trim():'';
+    const iconKey=typeof body?.iconKey==='string'?body.iconKey.trim():'';
+    const cost=positiveInt(body?.tokenCost);
+    const active=body?.isActive;
+    if(!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(code)||!title||title.length>80||!iconKey||iconKey.length>120||!cost||typeof active!=='boolean')return c.json({error:'validation_error'},400);
+    try{
+      const result=await pool.query(
+        `INSERT INTO public.gift_catalog(code,title,icon_key,token_cost,is_active,sort_order)
+         VALUES($1,$2,$3,$4::bigint,$5,100)
+         RETURNING id,code,title,icon_key,token_cost::text,is_active`,
+        [code,title,iconKey,cost.toString(),active],
+      );
+      await pool.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'content.gift_created','gift_catalog',$2,$3::jsonb)`,
+        [actor,result.rows[0].id,JSON.stringify({code,title,tokenCost:cost.toString(),active})],
+      );
+      return c.json({gift:result.rows[0]},201);
+    }catch(error){
+      if((error as {code?:string})?.code==='23505')return c.json({error:'gift_code_exists'},409);
+      console.error('Gift creation failed',error);return c.json({error:'gift_create_failed'},500);
+    }
+  });
+
+  routes.put('/api/v1/admin/gifts/:id', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'content.manage'))return c.json({error:'forbidden'},403);
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
+    const body=await c.req.json().catch(()=>null) as any;
+    const title=typeof body?.title==='string'?body.title.trim():'';
+    const iconKey=typeof body?.iconKey==='string'?body.iconKey.trim():'';
+    const cost=positiveInt(body?.tokenCost);
+    const active=body?.isActive;
+    if(!title||title.length>80||!iconKey||iconKey.length>120||!cost||typeof active!=='boolean')return c.json({error:'validation_error'},400);
+    const result=await pool.query(
+      `UPDATE public.gift_catalog SET title=$2,icon_key=$3,token_cost=$4::bigint,is_active=$5
+       WHERE id=$1::uuid RETURNING id,code,title,icon_key,token_cost::text,is_active`,
+      [c.req.param('id'),title,iconKey,cost.toString(),active],
+    );
+    if(!result.rowCount)return c.json({error:'gift_not_found'},404);
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'content.gift_updated','gift_catalog',$2,$3::jsonb)`,
+      [actor,c.req.param('id'),JSON.stringify({title,tokenCost:cost.toString(),active})],
+    );
+    return c.json({gift:result.rows[0]});
+  });
+
   // Interactive contests, quizzes, tasks and room gifts.
   routes.get('/api/v1/activities', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
