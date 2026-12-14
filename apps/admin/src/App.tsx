@@ -147,6 +147,24 @@ function TopupsPanel() {
     finally { setBusy(false); }
   }
 
+  async function grantFreeSpins(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if(!selectedUser) return;
+    setBusy(true);setMessage('');
+    try {
+      const headers=await authHeaders();
+      const response=await fetch(`${API_BASE}/api/v1/admin/free-spins/grant`,{
+        method:'POST',headers,
+        body:JSON.stringify({userId:selectedUser,count:Number(freeSpinCount),reason:freeSpinReason,idempotencyKey:crypto.randomUUID()}),
+      });
+      const data=await response.json() as {error?:string;granted?:number};
+      if(!response.ok)throw new Error(data.error??'تعذر منح اللفات المجانية.');
+      setError(false);setMessage(`تم منح ${data.granted} لفات مجانية للمستخدم.`);
+      setFreeSpinCount('1');setFreeSpinReason('');
+    }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر منح اللفات المجانية.');}
+    finally{setBusy(false);}
+  }
+
   const pending = orders.filter(o=>o.status==='pending');
   return (
     <div className="topups-page">
@@ -213,6 +231,11 @@ function TopupsPanel() {
             <label>كمية التوكنز</label><input type="number" min="1" step="1" required value={tokens} onChange={e=>setTokens(e.target.value)}/>
             <label>سبب الإضافة</label><textarea rows={3} required value={reason} onChange={e=>setReason(e.target.value)} placeholder="مثلاً: تعويض معتمد أو مكافأة إدارية"/>
             <button className="primary-button" disabled={busy}>تأكيد الإضافة عبر الدفتر</button>
+          </form>}
+          {selectedUser && <form className="admin-form" onSubmit={grantFreeSpins}>
+            <label>عدد اللفات المجانية</label><input type="number" min="1" max="100" step="1" required value={freeSpinCount} onChange={e=>setFreeSpinCount(e.target.value)}/>
+            <label>سبب منح اللفات</label><textarea rows={2} required value={freeSpinReason} onChange={e=>setFreeSpinReason(e.target.value)} placeholder="مثلاً: حملة ترويجية أو تعويض"/>
+            <button className="secondary-button" disabled={busy}>منح لفات مجانية</button>
           </form>}
         </section>
       </div>
