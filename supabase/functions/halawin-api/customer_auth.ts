@@ -1912,7 +1912,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
            ORDER BY s.ends_at DESC LIMIT 1
          ) sub ON true
          WHERE c.room_id=$1::uuid AND c.created_at >= $2::timestamptz
-         ORDER BY c.created_at DESC LIMIT 60`,
+         ORDER BY c.created_at DESC LIMIT 200`,
         [roomId, startedAt],
       ),
       pool.query(
@@ -1922,7 +1922,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
          JOIN public.gift_catalog cat ON cat.id=g.gift_id
          LEFT JOIN public.user_profiles p ON p.user_id=g.sender_user_id
          WHERE g.room_id=$1::uuid AND g.created_at >= $2::timestamptz
-         ORDER BY g.created_at DESC LIMIT 40`,
+         ORDER BY g.created_at DESC LIMIT 100`,
         [roomId, startedAt],
       ),
       pool.query(
@@ -1930,7 +1930,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
          FROM public.live_room_reactions r
          LEFT JOIN public.user_profiles p ON p.user_id=r.user_id
          WHERE r.room_id=$1::uuid AND r.created_at >= $2::timestamptz
-         ORDER BY r.created_at DESC LIMIT 60`,
+         ORDER BY r.created_at DESC LIMIT 200`,
         [roomId, startedAt],
       ),
     ]);
@@ -2433,7 +2433,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if(!room.rows[0]||room.rows[0].status!=='live'||room.rows[0].allow_reactions!==true)return c.json({error:'reactions_unavailable'},409);
     await pool.query(
       `INSERT INTO public.live_room_reactions(room_id,user_id,reaction_code)
-       VALUES($1::uuid,$2::uuid,$3) ON CONFLICT(room_id,user_id,reaction_code) DO NOTHING`,
+       VALUES($1::uuid,$2::uuid,$3)`,
       [room.rows[0].id,userId,code],
     );
     return c.json({success:true,reactionCode:code});
