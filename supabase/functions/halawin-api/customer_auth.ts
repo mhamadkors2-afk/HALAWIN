@@ -2362,11 +2362,14 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
         `SELECT c.id,c.body,c.created_at,p.display_name,p.public_id,
                 sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
                 sub.badge_key_snapshot AS membership_badge_key,sub.badge_color_snapshot AS membership_badge_color,
-                sub.comment_style_snapshot AS membership_comment_style
+                sub.comment_style_snapshot AS membership_comment_style,
+               sub.profile_frame_key_snapshot AS profile_frame_key,
+               sub.comment_frame_key_snapshot AS comment_frame_key
          FROM public.live_room_comments c
          LEFT JOIN public.user_profiles p ON p.user_id=c.user_id
          LEFT JOIN LATERAL (
-           SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,s.comment_style_snapshot
+           SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,s.comment_style_snapshot,
+                   s.profile_frame_key_snapshot,s.comment_frame_key_snapshot
            FROM public.user_subscriptions s
            WHERE s.user_id=c.user_id AND s.status='active' AND s.ends_at>now()
            ORDER BY s.ends_at DESC LIMIT 1
@@ -2404,10 +2407,13 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
       `SELECT p.display_name,p.public_id,
               sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
               sub.badge_key_snapshot AS membership_badge_key,sub.badge_color_snapshot AS membership_badge_color,
-              sub.comment_style_snapshot AS membership_comment_style
+              sub.comment_style_snapshot AS membership_comment_style,
+               sub.profile_frame_key_snapshot AS profile_frame_key,
+               sub.comment_frame_key_snapshot AS comment_frame_key
        FROM public.user_profiles p
        LEFT JOIN LATERAL (
-         SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,s.comment_style_snapshot
+         SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,s.comment_style_snapshot,
+                   s.profile_frame_key_snapshot,s.comment_frame_key_snapshot
          FROM public.user_subscriptions s
          WHERE s.user_id=p.user_id AND s.status='active' AND s.ends_at>now()
          ORDER BY s.ends_at DESC LIMIT 1
