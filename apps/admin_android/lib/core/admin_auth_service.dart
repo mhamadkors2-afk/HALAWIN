@@ -196,6 +196,119 @@ class AdminAuthService {
     }, options: _authOptions);
   }
 
+  Future<Map<String, dynamic>> getAdminReferrals() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/referrals', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<void> saveReferralSettings({
+    required bool enabled,
+    required int referrerTokens,
+    required int referredTokens,
+    required int referrerFreeSpins,
+    required int referredFreeSpins,
+  }) async {
+    await initialize();
+    await _api.put('/api/v1/admin/referrals/settings', data: {
+      'enabled': enabled,
+      'referrerTokens': referrerTokens,
+      'referredTokens': referredTokens,
+      'referrerFreeSpins': referrerFreeSpins,
+      'referredFreeSpins': referredFreeSpins,
+    }, options: _authOptions);
+  }
+
+  Future<void> reviewReferral({required String id, required String action}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/referrals/$id/review', data: {
+      'action': action,
+      'note': action == 'approve' ? 'تم التحقق من استيفاء شروط الإحالة.' : 'لم تستوفِ الإحالة شروط الأهلية.',
+    }, options: _authOptions);
+  }
+
+  Future<List<Map<String, dynamic>>> getSubscriptionPlans() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/subscriptions/plans', options: _authOptions);
+    final rows = (response.data as Map)['plans'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> saveSubscriptionPlan({
+    String? id,
+    required String code,
+    required String title,
+    required String description,
+    required int durationDays,
+    required int tokenPrice,
+    required int freeSpins,
+    required List<String> benefits,
+    required bool isActive,
+  }) async {
+    await initialize();
+    final data = {
+      'code': code,
+      'title': title,
+      'description': description,
+      'durationDays': durationDays,
+      'tokenPrice': tokenPrice,
+      'freeSpins': freeSpins,
+      'benefits': benefits,
+      'isActive': isActive,
+    };
+    if (id == null) {
+      await _api.post('/api/v1/admin/subscriptions/plans', data: data, options: _authOptions);
+    } else {
+      await _api.put('/api/v1/admin/subscriptions/plans/$id', data: data, options: _authOptions);
+    }
+  }
+
+  Future<Map<String, dynamic>> getAdminWheel() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/wheel', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> getWheelVersions() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/wheel/versions', options: _authOptions);
+    final rows = (response.data as Map)['versions'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> saveWheelSettings({
+    required bool enabled,
+    required int tokenCost,
+    required int dailyFreeSpins,
+    required String? currentVersionId,
+  }) async {
+    await initialize();
+    await _api.put('/api/v1/admin/wheel/settings', data: {
+      'enabled': enabled,
+      'tokenCost': tokenCost,
+      'dailyFreeSpins': dailyFreeSpins,
+      'currentVersionId': currentVersionId,
+    }, options: _authOptions);
+  }
+
+  Future<List<Map<String, dynamic>>> getPrizeClaims() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/prize-claims', options: _authOptions);
+    final rows = (response.data as Map)['claims'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> reviewPrizeClaim({required String id, required String action, String? deliveryReference}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/prize-claims/$id/review', data: {
+      'action': action,
+      if (deliveryReference != null) 'deliveryReference': deliveryReference,
+    }, options: _authOptions);
+  }
+
   Future<void> signOut() async {
     _cookie = null;
     _jwt = null;
