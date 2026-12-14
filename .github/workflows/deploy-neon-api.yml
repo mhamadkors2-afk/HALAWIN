@@ -17,7 +17,8 @@ jobs:
             "https://github.com/mhamadkors2-afk/HALAWIN/releases/download/android-latest/index.js" \
             -o index.js
           test -s index.js
-          zip -q halawin-api.zip index.js
+          mv index.js index.mjs
+          zip -q halawin-api.zip index.mjs
 
       - name: Deploy API bundle to Neon
         id: deploy
