@@ -52,11 +52,28 @@ class AdminAuthService {
     }
     await _loadJwt();
     // The configured, verified owner may claim the first super-admin role exactly once.
-    await _api.post('/api/v1/admin/bootstrap/claim-first-owner', options: _authOptions)
-        .catchError((_) => Response(
-          requestOptions: RequestOptions(path: '/api/v1/admin/bootstrap/claim-first-owner'),
-          statusCode: 409,
-        ));
+    final bootstrap = await _api.post(
+      '/api/v1/admin/bootstrap/claim-first-owner',
+      options: Options(
+        headers: _jwt == null ? const {} : {'Authorization': 'Bearer $_jwt'},
+        validateStatus: (status) => status != null && status < 500,
+      ),
+    );
+    if (bootstrap.statusCode == 403) {
+      final code = bootstrap.data is Map ? bootstrap.data['error']?.toString() : null;
+      if (code == 'owner_identity_not_verified') {
+        throw Exception('يجب تأكيد البريد الإلكتروني قبل تفعيل صلاحية المالك.');
+      }
+      throw Exception('رفض الخادم تفعيل صلاحية المالك: ${code ?? 'forbidden'}');
+    }
+    if (bootstrap.statusCode == 409) {
+      final code = bootstrap.data is Map ? bootstrap.data['error']?.toString() : null;
+      if (code != 'first_owner_already_claimed') {
+        throw Exception('تعذر تفعيل المالك: ${code ?? 'conflict'}');
+      }
+    } else if (bootstrap.statusCode == null || bootstrap.statusCode! >= 400) {
+      throw Exception('تعذر الاتصال بخدمة تفعيل المالك.');
+    }
     await verifyAdmin();
   }
 
