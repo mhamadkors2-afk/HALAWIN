@@ -1974,6 +1974,90 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
 
 
 
+
+  // WebRTC signaling is carried over authenticated, short-lived database events.
+  routes.get('/api/v1/admin/live-room/signals', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'rooms.manage'))return c.json({error:'forbidden'},403);
+    const after=Number(c.req.query('afterId')??0);
+    if(!Number.isSafeInteger(after)||after<0)return c.json({error:'validation_error'},400);
+    const room=await pool.query("SELECT id FROM public.live_rooms WHERE code='main'");
+    if(!room.rows[0])return c.json({signals:[]});
+    const result=await pool.query(
+      `SELECT id,sender_id,sender_role,target_id,event_type,payload,created_at
+       FROM public.live_room_signals
+       WHERE room_id=$1::uuid AND id>$2 AND sender_role='customer'
+         AND (target_id IS NULL OR target_id=$3)
+       ORDER BY id LIMIT 100`,
+      [room.rows[0].id,after,actor],
+    );
+    return c.json({signals:result.rows});
+  });
+
+  routes.post('/api/v1/admin/live-room/signals', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'rooms.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const eventType=String(body?.eventType??'');
+    const target=body?.targetId===null||body?.targetId===undefined?null:String(body.targetId);
+    const payload=body?.payload??{};
+    if(!['offer','ice','leave'].includes(eventType)||(target!==null&&target.length>80)||
+       payload===null||typeof payload!=='object'||Array.isArray(payload)||JSON.stringify(payload).length>12000)return c.json({error:'validation_error'},400);
+    const room=await pool.query("SELECT id,status FROM public.live_rooms WHERE code='main'");
+    if(!room.rows[0]||room.rows[0].status!=='live')return c.json({error:'room_not_live'},409);
+    await pool.query("DELETE FROM public.live_room_signals WHERE created_at<now()-interval '10 minutes'");
+    const result=await pool.query(
+      `INSERT INTO public.live_room_signals(room_id,sender_id,sender_role,target_id,event_type,payload)
+       VALUES($1::uuid,$2,'admin',$3,$4,$5::jsonb) RETURNING id`,
+      [room.rows[0].id,actor,target,eventType,JSON.stringify(payload)],
+    );
+    return c.json({id:result.rows[0].id});
+  });
+
+  routes.get('/api/v1/live-room/signals', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const after=Number(c.req.query('afterId')??0);
+    if(!Number.isSafeInteger(after)||after<0)return c.json({error:'validation_error'},400);
+    const room=await pool.query("SELECT id,status FROM public.live_rooms WHERE code='main'");
+    if(!room.rows[0]||room.rows[0].status!=='live')return c.json({signals:[],roomLive:false});
+    const result=await pool.query(
+      `SELECT id,sender_id,sender_role,target_id,event_type,payload,created_at
+       FROM public.live_room_signals
+       WHERE room_id=$1::uuid AND id>$2 AND sender_role='admin'
+         AND (target_id IS NULL OR target_id=$3)
+       ORDER BY id LIMIT 100`,
+      [room.rows[0].id,after,userId],
+    );
+    return c.json({signals:result.rows,roomLive:true});
+  });
+
+  routes.post('/api/v1/live-room/signals', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const body=await c.req.json().catch(()=>null) as any;
+    const eventType=String(body?.eventType??'');
+    const target=body?.targetId===null||body?.targetId===undefined?null:String(body.targetId);
+    const payload=body?.payload??{};
+    if(!['join','answer','ice','leave'].includes(eventType)||(target!==null&&target.length>80)||
+       payload===null||typeof payload!=='object'||Array.isArray(payload)||JSON.stringify(payload).length>12000)return c.json({error:'validation_error'},400);
+    const room=await pool.query("SELECT id,status,admin_only_publish FROM public.live_rooms WHERE code='main'");
+    if(!room.rows[0]||room.rows[0].status!=='live'||room.rows[0].admin_only_publish!==true)return c.json({error:'room_not_live'},409);
+    await pool.query("DELETE FROM public.live_room_signals WHERE created_at<now()-interval '10 minutes'");
+    const result=await pool.query(
+      `INSERT INTO public.live_room_signals(room_id,sender_id,sender_role,target_id,event_type,payload)
+       VALUES($1::uuid,$2,'customer',$3,$4,$5::jsonb) RETURNING id`,
+      [room.rows[0].id,userId,target,eventType,JSON.stringify(payload)],
+    );
+    return c.json({id:result.rows[0].id});
+  });
+
   routes.get('/api/v1/live-room', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     const userId=await verifyCustomer(c,pool);
