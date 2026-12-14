@@ -6,7 +6,7 @@
 - Android-first native-feeling mobile application built with Flutter.
 - Web-based administration console built with React and TypeScript.
 - Separate backend/API; mobile and admin clients never connect directly to PostgreSQL.
-- Supabase PostgreSQL is the target primary database; Neon is retained as an untouched migration source until cutover validation.
+- Supabase PostgreSQL and Supabase Edge Functions are the active backend for both Android apps. The legacy Neon project is not connected to either app and remains untouched as a rollback/migration reference.
 
 ## Initial release principles
 - Public online launch, developed against free tiers only.
@@ -26,11 +26,11 @@
 ## Current infrastructure
 - Supabase project: `etiyqwwqyvhchyvdneme` (Frankfurt)
 - Supabase Edge Function: `halawin-api`
-- Neon project retained as migration source: `HALAWIN`
+- Legacy Neon project: disconnected from the apps; retained untouched and not used by current builds.
 - GitHub repository: https://github.com/mhamadkors2-afk/HALAWIN
 
 ## Status
-Foundation in progress: Flutter mobile shell, React admin shell, Hono API starter, Neon Managed Better Auth, and the first identity/admin database migration are in place. The API build has passed CI once; the admin and Android builds are being validated. No public deployment or production release has been completed. See [docs/architecture.md](docs/architecture.md) and [docs/roadmap.md](docs/roadmap.md).
+Current backend: Supabase Auth, Supabase PostgreSQL, and the `halawin-api` Edge Function. Flutter mobile and admin Android clients target the Supabase project. The API build has passed CI once; the admin and Android builds are being validated. No public deployment or production release has been completed. See [docs/architecture.md](docs/architecture.md) and [docs/roadmap.md](docs/roadmap.md).
 
 ## Non-goals for the first release
 - Cash withdrawals or cash-equivalent rewards.
