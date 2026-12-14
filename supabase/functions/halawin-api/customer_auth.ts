@@ -2046,6 +2046,86 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     return c.json({ channel: result.rows[0] });
   });
 
+  routes.get('/api/v1/admin/radio/tracks', async (c) => {
+    if (!pool) return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'content.manage'))return c.json({error:'forbidden'},403);
+    const channelId=c.req.query('channelId')||null;
+    if(channelId!==null&&!/^[0-9a-f-]{36}$/i.test(channelId))return c.json({error:'validation_error'},400);
+    const result=await pool.query(
+      `SELECT t.id,t.channel_id,t.title,t.object_key,t.mime_type,t.file_size_bytes::text,
+              t.duration_seconds,t.sort_order,t.is_active,t.created_at,ch.title AS channel_title
+       FROM public.radio_tracks t JOIN public.radio_channels ch ON ch.id=t.channel_id
+       WHERE ($1::uuid IS NULL OR t.channel_id=$1::uuid)
+       ORDER BY ch.sort_order,t.sort_order,t.created_at DESC LIMIT 300`,[channelId],
+    );
+    return c.json({tracks:result.rows});
+  });
+
+  routes.post('/api/v1/admin/radio/tracks', async (c) => {
+    if (!pool) return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'content.manage'))return c.json({error:'forbidden'},403);
+    const body=await c.req.json().catch(()=>null) as any;
+    const channelId=String(body?.channelId??'');
+    const title=typeof body?.title==='string'?body.title.trim():'';
+    const objectKey=typeof body?.objectKey==='string'?body.objectKey.trim():'';
+    const mimeType=String(body?.mimeType??'');
+    const fileSize=Number(body?.fileSizeBytes);
+    const sortOrder=Number(body?.sortOrder??0);
+    const duration=body?.durationSeconds===null||body?.durationSeconds===undefined?null:Number(body.durationSeconds);
+    const allowed=['audio/mpeg','audio/mp4','audio/aac','audio/ogg','audio/wav','audio/x-wav'];
+    if(!/^[0-9a-f-]{36}$/i.test(channelId)||!title||title.length>180||
+       !objectKey.startsWith(channelId+'/')||objectKey.length>500||!allowed.includes(mimeType)||
+       !Number.isSafeInteger(fileSize)||fileSize<1||fileSize>52428800||
+       !Number.isInteger(sortOrder)||sortOrder<0||sortOrder>100000||
+       (duration!==null&&(!Number.isInteger(duration)||duration<1||duration>86400))){
+      return c.json({error:'validation_error'},400);
+    }
+    const channel=await pool.query('SELECT id FROM public.radio_channels WHERE id=$1::uuid',[channelId]);
+    if(!channel.rowCount)return c.json({error:'radio_channel_not_found'},404);
+    try{
+      const result=await pool.query(
+        `INSERT INTO public.radio_tracks(channel_id,title,object_key,mime_type,file_size_bytes,duration_seconds,sort_order,created_by)
+         VALUES($1::uuid,$2,$3,$4,$5::bigint,$6,$7,$8::uuid)
+         RETURNING id,channel_id,title,object_key,mime_type,file_size_bytes::text,duration_seconds,sort_order,is_active`,
+        [channelId,title,objectKey,mimeType,String(fileSize),duration,sortOrder,actor],
+      );
+      await pool.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'radio.track_uploaded','radio_track',$2,$3::jsonb)`,
+        [actor,result.rows[0].id,JSON.stringify({channelId,title,fileSizeBytes:fileSize})],
+      );
+      return c.json({track:result.rows[0]},201);
+    }catch(error){
+      if((error as {code?:string})?.code==='23505')return c.json({error:'radio_track_object_exists'},409);
+      console.error('Radio track insert failed',error);return c.json({error:'radio_track_create_failed'},500);
+    }
+  });
+
+  routes.put('/api/v1/admin/radio/tracks/:id', async (c) => {
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'content.manage'))return c.json({error:'forbidden'},403);
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
+    const body=await c.req.json().catch(()=>null) as any;
+    const title=typeof body?.title==='string'?body.title.trim():null;
+    const active=body?.isActive;
+    const sortOrder=Number(body?.sortOrder);
+    if((title!==null&&(!title||title.length>180))||typeof active!=='boolean'||
+       !Number.isInteger(sortOrder)||sortOrder<0||sortOrder>100000)return c.json({error:'validation_error'},400);
+    const result=await pool.query(
+      `UPDATE public.radio_tracks SET title=COALESCE($2,title),is_active=$3,sort_order=$4,updated_at=now()
+       WHERE id=$1::uuid RETURNING id,title,is_active,sort_order`,
+      [c.req.param('id'),title,active,sortOrder],
+    );
+    if(!result.rowCount)return c.json({error:'radio_track_not_found'},404);
+    return c.json({track:result.rows[0]});
+  });
+
   routes.get('/api/v1/admin/radio/programs', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     const actor = await adminId(c, jwks, issuer);
