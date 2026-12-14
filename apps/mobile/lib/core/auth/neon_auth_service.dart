@@ -209,6 +209,34 @@ class NeonAuthService {
     return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  Future<Map<String, dynamic>> getMarketplace() async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/marketplace', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> placeMarketplaceOrder({
+    required String productId,
+    required int quantity,
+    required String idempotencyKey,
+  }) async {
+    await initialize();
+    final response = await _apiDio!.post('/api/v1/marketplace/orders', data: {
+      'productId': productId,
+      'quantity': quantity,
+      'idempotencyKey': idempotencyKey,
+    }, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> getMarketplaceOrders() async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/marketplace/orders', options: _authOptions);
+    final rows = (response.data as Map)['orders'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
   Future<void> signOut() async {
     await initialize();
     try {
