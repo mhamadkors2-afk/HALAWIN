@@ -661,7 +661,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     final rawBadgeColor = comment['membership_badge_color']?.toString() ?? '#7548E8';
                     final badgeColor = Color(int.tryParse(rawBadgeColor.replaceFirst('#', 'FF'), radix: 16) ?? 0xFF7548E8);
                     final styleKey = comment['membership_comment_style']?.toString() ?? 'standard';
-                    final frameKey = comment['comment_frame_key']?.toString() ?? 'standard';\n                    final profileFrameKey = comment['profile_frame_key']?.toString() ?? 'none';
+                    final frameKey = comment['comment_frame_key']?.toString() ?? 'standard';
+                    final profileFrameKey = comment['profile_frame_key']?.toString() ?? 'none';
                     final frameColor = switch (frameKey) {
                       'royal' => const Color(0xFFFFB547),
                       'crystal' => const Color(0xFF21D4C2),
