@@ -110,8 +110,8 @@ class _NotificationsAdminScreenState extends State<NotificationsAdminScreen> {
             TextField(controller: _publicId, decoration: const InputDecoration(labelText: 'المعرّف العام للمستخدم')),
           ],
           const SizedBox(height: 12),
-          TextField(controller: _title, maxLength: 160, decoration: const InputDecoration(labelText: 'عنوان الإشعار')),
-          TextField(controller: _body, minLines: 3, maxLines: 6, maxLength: 1000, decoration: const InputDecoration(labelText: 'نص الإشعار')),
+          TextField(controller: _title, maxLength: 160, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'عنوان الإشعار')),
+          TextField(controller: _body, minLines: 3, maxLines: 6, maxLength: 1000, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'نص الإشعار')),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(14),

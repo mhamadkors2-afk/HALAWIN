@@ -6,7 +6,8 @@ import 'admin_economy_screen.dart';
 import 'market_admin_screen.dart';
 import 'content_admin_screen.dart';
 import 'user_admin_screen.dart';
-import 'finance_report_screen.dart';\nimport 'notifications_admin_screen.dart';
+import 'finance_report_screen.dart';
+import 'notifications_admin_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.auth, required this.onSignOut});
@@ -128,7 +129,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ('عجلة الجوائز', Icons.casino_outlined, 'الاحتمالات والمخزون والمطالبات'),
                 ('المسابقات والفعاليات', Icons.emoji_events_outlined, 'إدارة الحملات والأنشطة'),
                 ('المتجر والمخزون', Icons.storefront_outlined, 'إدارة المنتجات والمخزون والطلبات والتسليم'),
-                ('الراديو والغرفة', Icons.graphic_eq, 'إدارة البث والغرفة الرسمية'),\n                ('الإشعارات العائمة', Icons.notifications_active_outlined, 'إرسال إشعارات فورية للمستخدمين أو للجميع'),
+                ('الراديو والغرفة', Icons.graphic_eq, 'إدارة البث والغرفة الرسمية'),
+                ('الإشعارات العائمة', Icons.notifications_active_outlined, 'إرسال إشعارات فورية للمستخدمين أو للجميع'),
                 ('الأمان والسجلات', Icons.security_outlined, 'الصلاحيات وسجل التدقيق'),
               ].map((item) => Card(
                 margin: const EdgeInsets.only(bottom: 8),
