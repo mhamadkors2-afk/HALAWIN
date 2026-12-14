@@ -281,6 +281,23 @@ class NeonAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> getLiveRoomSignals({int? afterId}) async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/live-room/signals', queryParameters: {
+      if (afterId != null) 'afterId': afterId,
+    }, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<void> sendLiveRoomSignal({required String eventType, String? targetId, Map<String, dynamic> payload = const {}}) async {
+    await initialize();
+    await _apiDio!.post('/api/v1/live-room/signals', data: {
+      'eventType': eventType,
+      'targetId': targetId,
+      'payload': payload,
+    }, options: _authOptions);
+  }
+
   Future<void> postLiveComment(String body) async {
     await initialize();
     await _apiDio!.post('/api/v1/live-room/comments', data: {'body': body}, options: _authOptions);
