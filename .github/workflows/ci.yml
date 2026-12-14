@@ -102,3 +102,11 @@ jobs:
           overwrite_files: true
           files: |
             api-release/index.js
+      - name: Verify Neon API health
+        run: |
+          set -euo pipefail
+          API_URL="https://br-cold-king-bgfpvel2-halawinapi.compute.c-9.eu-central-1.aws.neon.tech"
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 "$API_URL/health"
+          echo
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 "$API_URL/health/database"
+          echo
