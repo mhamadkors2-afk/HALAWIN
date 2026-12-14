@@ -597,7 +597,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   const SizedBox(width: 8),
                   _roomShortcut(Icons.card_giftcard_rounded, 'الهدايا', () => _scrollTo(_giftsKey)),
                   const SizedBox(width: 8),
-                  _roomShortcut(Icons.auto_awesome_rounded, 'ملصق تفاعلي', _openStickerPicker),
+                  _roomShortcut(Icons.add_reaction_rounded, 'ملصق تفاعلي', _openStickerPicker),
                 ]),
                 if (live && allowReactions && _reactions.isNotEmpty) ...[
                   const SizedBox(height: 12),
@@ -611,7 +611,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     ),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
-                        const Icon(Icons.auto_awesome_rounded, color: Color(0xFF21D4C2), size: 18),
+                        const Icon(Icons.add_reaction_rounded, color: Color(0xFF21D4C2), size: 18),
                         const SizedBox(width: 7),
                         const Text('تفاعلات مباشرة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
                         const Spacer(),
@@ -887,7 +887,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     IconButton(
                       tooltip: 'إرفاق ملصق تفاعلي',
                       onPressed: live ? _openStickerPicker : null,
-                      icon: const Icon(Icons.auto_awesome_rounded, color: violet, size: 25),
+                      icon: const Icon(Icons.add_reaction_rounded, color: violet, size: 25),
                     ),
                   const SizedBox(width: 4),
                   Material(
@@ -914,7 +914,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     'angry' => Icons.sentiment_very_dissatisfied_rounded,
     'heart' => Icons.favorite_rounded,
     'clap' => Icons.waving_hand_rounded,
-    _ => Icons.auto_awesome_rounded,
+    _ => Icons.add_reaction_rounded,
   };
 
   String _stickerLabel(String? code) => switch (code) {
@@ -951,7 +951,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       'heart' => Icons.favorite_rounded,
       'laugh' => Icons.sentiment_very_satisfied_rounded,
       'clap' => Icons.waving_hand_rounded,
-      _ => Icons.auto_awesome_rounded,
+      _ => Icons.add_reaction_rounded,
     };
     return Expanded(
       child: Padding(
