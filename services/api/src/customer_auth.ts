@@ -1777,5 +1777,197 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     }finally{client.release();}
   });
 
+
+  // Live room and radio administration.
+  routes.get('/api/v1/admin/live-room', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'rooms.manage')) return c.json({ error: 'forbidden' }, 403);
+    const result = await pool.query(
+      `SELECT code,title,description,status,admin_only_publish,allow_comments,
+              allow_reactions,allow_gifts,stream_url,scheduled_at,started_at,ended_at
+       FROM public.live_rooms WHERE code='main' LIMIT 1`,
+    );
+    return c.json({ room: result.rows[0] ?? null });
+  });
+
+  routes.put('/api/v1/admin/live-room', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'rooms.manage')) return c.json({ error: 'forbidden' }, 403);
+    const body = await c.req.json().catch(() => null) as any;
+    const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    const description = typeof body?.description === 'string' ? body.description.trim() : null;
+    const status = String(body?.status ?? '');
+    const streamUrl = body?.streamUrl === null || body?.streamUrl === '' ? null : body?.streamUrl;
+    const adminOnlyPublish = body?.adminOnlyPublish;
+    if (!title || title.length > 120 || (description && description.length > 1000) ||
+        !['closed','scheduled','live'].includes(status) || typeof adminOnlyPublish !== 'boolean' ||
+        (streamUrl !== null && (typeof streamUrl !== 'string' || streamUrl.length > 2048 ||
+          !/^https:\/\//i.test(streamUrl) || !URL.canParse(streamUrl)))) {
+      return c.json({ error: 'validation_error' }, 400);
+    }
+    try {
+      const result = await pool.query(
+        `UPDATE public.live_rooms SET title=$1,description=$2,status=$3,
+          admin_only_publish=$4,stream_url=$5,
+          started_at=CASE WHEN $3='live' AND status<>'live' THEN now() WHEN $3<>'live' THEN started_at ELSE started_at END,
+          ended_at=CASE WHEN $3='closed' AND status<>'closed' THEN now() WHEN $3<>'closed' THEN NULL ELSE ended_at END,
+          updated_at=now()
+         WHERE code='main'
+         RETURNING code,title,description,status,admin_only_publish,stream_url,started_at,ended_at`,
+        [title,description,status,adminOnlyPublish,streamUrl],
+      );
+      if (!result.rowCount) return c.json({ error: 'room_not_found' }, 404);
+      await pool.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'live_room.settings_updated','live_room','main',$2::jsonb)`,
+        [actor,JSON.stringify({status,streamUrlConfigured:Boolean(streamUrl),adminOnlyPublish})],
+      );
+      return c.json({ room: result.rows[0] });
+    } catch (error) {
+      console.error('Live room update failed', error);
+      return c.json({ error: 'live_room_update_failed' }, 500);
+    }
+  });
+
+  routes.get('/api/v1/admin/radio/channels', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'content.manage')) return c.json({ error: 'forbidden' }, 403);
+    const result = await pool.query(
+      `SELECT id,code,title,description,stream_url,cover_object_key,is_active,sort_order,updated_at
+       FROM public.radio_channels ORDER BY sort_order,title`,
+    );
+    return c.json({ channels: result.rows });
+  });
+
+  routes.post('/api/v1/admin/radio/channels', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'content.manage')) return c.json({ error: 'forbidden' }, 403);
+    const body = await c.req.json().catch(() => null) as any;
+    const code = typeof body?.code === 'string' ? body.code.trim().toLowerCase() : '';
+    const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    const description = typeof body?.description === 'string' ? body.description.trim() : null;
+    const streamUrl = body?.streamUrl === null || body?.streamUrl === '' ? null : body?.streamUrl;
+    const active = body?.isActive;
+    const sortOrder = Number(body?.sortOrder ?? 0);
+    if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(code) || !title || title.length > 120 ||
+        (description && description.length > 1000) || typeof active !== 'boolean' ||
+        !Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 10000 ||
+        (streamUrl !== null && (typeof streamUrl !== 'string' || streamUrl.length > 2048 ||
+          !/^https:\/\//i.test(streamUrl) || !URL.canParse(streamUrl)))) {
+      return c.json({ error: 'validation_error' }, 400);
+    }
+    if (active && !streamUrl) return c.json({ error: 'active_channel_requires_stream_url' }, 400);
+    try {
+      const result = await pool.query(
+        `INSERT INTO public.radio_channels(code,title,description,stream_url,is_active,sort_order)
+         VALUES($1,$2,$3,$4,$5,$6)
+         RETURNING id,code,title,description,stream_url,is_active,sort_order`,
+        [code,title,description,streamUrl,active,sortOrder],
+      );
+      await pool.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'radio.channel_created','radio_channel',$2,$3::jsonb)`,
+        [actor,result.rows[0].id,JSON.stringify({code,isActive:active})],
+      );
+      return c.json({ channel: result.rows[0] }, 201);
+    } catch (error) {
+      if ((error as {code?:string})?.code === '23505') return c.json({ error: 'radio_channel_code_exists' }, 409);
+      console.error('Radio channel create failed', error);
+      return c.json({ error: 'radio_channel_create_failed' }, 500);
+    }
+  });
+
+  routes.put('/api/v1/admin/radio/channels/:id', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'content.manage')) return c.json({ error: 'forbidden' }, 403);
+    if (!/^[0-9a-f-]{36}$/i.test(c.req.param('id'))) return c.json({ error: 'validation_error' }, 400);
+    const body = await c.req.json().catch(() => null) as any;
+    const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    const description = typeof body?.description === 'string' ? body.description.trim() : null;
+    const streamUrl = body?.streamUrl === null || body?.streamUrl === '' ? null : body?.streamUrl;
+    const active = body?.isActive;
+    const sortOrder = Number(body?.sortOrder ?? 0);
+    if (!title || title.length > 120 || (description && description.length > 1000) ||
+        typeof active !== 'boolean' || !Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 10000 ||
+        (streamUrl !== null && (typeof streamUrl !== 'string' || streamUrl.length > 2048 ||
+          !/^https:\/\//i.test(streamUrl) || !URL.canParse(streamUrl)))) {
+      return c.json({ error: 'validation_error' }, 400);
+    }
+    if (active && !streamUrl) return c.json({ error: 'active_channel_requires_stream_url' }, 400);
+    const result = await pool.query(
+      `UPDATE public.radio_channels SET title=$2,description=$3,stream_url=$4,
+       is_active=$5,sort_order=$6,updated_at=now()
+       WHERE id=$1::uuid RETURNING id,code,title,description,stream_url,is_active,sort_order`,
+      [c.req.param('id'),title,description,streamUrl,active,sortOrder],
+    );
+    if (!result.rowCount) return c.json({ error: 'radio_channel_not_found' }, 404);
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'radio.channel_updated','radio_channel',$2,$3::jsonb)`,
+      [actor,c.req.param('id'),JSON.stringify({isActive:active,streamUrlConfigured:Boolean(streamUrl)})],
+    );
+    return c.json({ channel: result.rows[0] });
+  });
+
+  routes.get('/api/v1/admin/radio/programs', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'content.manage')) return c.json({ error: 'forbidden' }, 403);
+    const channelId = c.req.query('channelId') || null;
+    const result = await pool.query(
+      `SELECT p.id,p.channel_id,p.title,p.host_name,p.description,p.starts_at,p.ends_at,p.is_published,
+              ch.title AS channel_title
+       FROM public.radio_programs p JOIN public.radio_channels ch ON ch.id=p.channel_id
+       WHERE ($1::uuid IS NULL OR p.channel_id=$1::uuid)
+       ORDER BY p.starts_at DESC LIMIT 200`,
+      [channelId],
+    );
+    return c.json({ programs: result.rows });
+  });
+
+  routes.post('/api/v1/admin/radio/programs', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'content.manage')) return c.json({ error: 'forbidden' }, 403);
+    const body = await c.req.json().catch(() => null) as any;
+    const channelId = body?.channelId;
+    const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    const host = typeof body?.hostName === 'string' ? body.hostName.trim() : null;
+    const description = typeof body?.description === 'string' ? body.description.trim() : null;
+    const starts = Date.parse(String(body?.startsAt ?? ''));
+    const ends = Date.parse(String(body?.endsAt ?? ''));
+    const published = body?.isPublished;
+    if (typeof channelId !== 'string' || !/^[0-9a-f-]{36}$/i.test(channelId) ||
+        !title || title.length > 120 || (host && host.length > 120) ||
+        (description && description.length > 1000) || !Number.isFinite(starts) ||
+        !Number.isFinite(ends) || ends <= starts || typeof published !== 'boolean') {
+      return c.json({ error: 'validation_error' }, 400);
+    }
+    const result = await pool.query(
+      `INSERT INTO public.radio_programs(channel_id,title,host_name,description,starts_at,ends_at,is_published)
+       VALUES($1::uuid,$2,$3,$4,$5::timestamptz,$6::timestamptz,$7)
+       RETURNING id,channel_id,title,host_name,description,starts_at,ends_at,is_published`,
+      [channelId,title,host,description,new Date(starts).toISOString(),new Date(ends).toISOString(),published],
+    );
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'radio.program_created','radio_program',$2,$3::jsonb)`,
+      [actor,result.rows[0].id,JSON.stringify({channelId,title,isPublished:published})],
+    );
+    return c.json({ program: result.rows[0] }, 201);
+  });
+
   return routes;
 }
