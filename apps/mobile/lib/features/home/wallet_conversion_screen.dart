@@ -1,10 +1,10 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import '../../core/auth/neon_auth_service.dart';
+import '../../core/auth/supabase_auth_service.dart';
 
 class WalletConversionScreen extends StatefulWidget {
   const WalletConversionScreen({super.key,required this.authService,required this.walletBalance,required this.onCompleted});
-  final NeonAuthService authService;
+  final SupabaseAuthService authService;
   final String walletBalance;
   final VoidCallback onCompleted;
   @override
