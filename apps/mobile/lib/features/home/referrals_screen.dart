@@ -72,6 +72,8 @@ class _ReferralsScreenState extends State<ReferralsScreen>{
             _stat('قيد المراجعة',_summary['pending']),
             _stat('مؤهلة',_summary['qualified']),
             _stat('مرفوضة',_summary['rejected']),
+            _stat('توكنز مكتسبة',_summary['tokens_earned']),
+            _stat('لفات مكتسبة',_summary['free_spins_earned']),
           ]),
         const SizedBox(height:18),
         const Text('سجل الإحالات',style:TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
