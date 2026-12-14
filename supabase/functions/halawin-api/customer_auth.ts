@@ -242,8 +242,19 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if (!userId) return c.json({ error: 'unauthorized' }, 401);
     const result = await pool.query(
       `SELECT u.id,u.phone_e164,u.profile_completed,u.status,
-              p.first_name,p.middle_name,p.last_name,p.birth_date,p.gender,p.display_name
+              p.first_name,p.middle_name,p.last_name,p.birth_date,p.gender,p.display_name,p.public_id,p.username,
+              sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
+              sub.badge_key_snapshot AS membership_badge_key,sub.badge_color_snapshot AS membership_badge_color,
+              sub.comment_style_snapshot AS membership_comment_style,sub.discount_percent_snapshot AS membership_discount_percent,
+              sub.ends_at AS membership_ends_at
        FROM public.app_users u LEFT JOIN public.user_profiles p ON p.user_id=u.id
+       LEFT JOIN LATERAL (
+         SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,
+                s.comment_style_snapshot,s.discount_percent_snapshot,s.ends_at
+         FROM public.user_subscriptions s
+         WHERE s.user_id=u.id AND s.status='active' AND s.ends_at>now()
+         ORDER BY s.ends_at DESC LIMIT 1
+       ) sub ON true
        WHERE u.id=$1::uuid`, [userId],
     );
     return result.rowCount === 1 ? c.json({ user: result.rows[0] }) : c.json({ error: 'not_found' }, 404);
@@ -298,12 +309,31 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
       );
       await client.query('UPDATE public.app_users SET profile_completed=true,updated_at=now() WHERE id=$1::uuid',[userId]);
       await client.query('COMMIT');
-      return c.json({ success: true, profile: { displayName, birthDate: birth, gender } });
+      const profile=await pool.query('SELECT public_id,username,display_name FROM public.user_profiles WHERE user_id=$1::uuid',[userId]);
+      return c.json({ success: true, profile: { ...profile.rows[0], displayName, birthDate: birth, gender } });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
       console.error('Onboarding failed', error);
       return c.json({ error: 'onboarding_failed' }, 500);
     } finally { client.release(); }
+  });
+
+  routes.put('/api/v1/me/profile',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const body=await c.req.json().catch(()=>null) as any;
+    const displayName=typeof body?.displayName==='string'?body.displayName.trim().replace(/\\s+/g,' '):'';
+    if(displayName.length<2||displayName.length>40||/[<>\\u0000-\\u001f]/.test(displayName)){
+      return c.json({error:'invalid_display_name'},400);
+    }
+    const result=await pool.query(
+      `UPDATE public.user_profiles SET display_name=$2,updated_at=now()
+       WHERE user_id=$1::uuid RETURNING public_id,username,display_name`,
+      [userId,displayName],
+    );
+    if(!result.rowCount)return c.json({error:'profile_not_found'},404);
+    return c.json({profile:result.rows[0]});
   });
 
   routes.get('/api/v1/subscriptions',async(c)=>{
@@ -312,14 +342,17 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if(!userId)return c.json({error:'unauthorized'},401);
     const [plans,current]=await Promise.all([
       pool.query(
-        `SELECT id,code,title,description,duration_days,token_price::text,free_spins,benefits
+        `SELECT id,code,title,description,duration_days,token_price::text,free_spins,benefits,
+                 badge_key,badge_color,comment_style,discount_percent
          FROM public.subscription_plans WHERE is_active=true
            AND (starts_at IS NULL OR starts_at<=now()) AND (ends_at IS NULL OR ends_at>now())
          ORDER BY token_price,duration_days`,
       ),
       pool.query(
         `SELECT s.id,s.plan_code_snapshot,s.plan_title_snapshot,s.starts_at,s.ends_at,s.token_cost::text,
-                p.benefits,p.free_spins
+                s.benefits_snapshot AS benefits,s.badge_key_snapshot AS badge_key,
+                s.badge_color_snapshot AS badge_color,s.comment_style_snapshot AS comment_style,
+                s.discount_percent_snapshot AS discount_percent,p.free_spins
          FROM public.user_subscriptions s JOIN public.subscription_plans p ON p.id=s.plan_id
          WHERE s.user_id=$1::uuid AND s.status='active' AND s.ends_at>now()
          ORDER BY s.ends_at DESC LIMIT 1`,
@@ -406,10 +439,15 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
       }
       const subscription=await client.query(
         `INSERT INTO public.user_subscriptions
-         (user_id,plan_id,plan_code_snapshot,plan_title_snapshot,token_cost,starts_at,ends_at)
-         VALUES($1::uuid,$2::uuid,$3,$4,$5::bigint,now(),now()+($6::int*interval '1 day'))
-         RETURNING id,plan_code_snapshot,plan_title_snapshot,token_cost::text,starts_at,ends_at`,
-        [userId,plan.id,plan.code,plan.title,price.toString(),Number(plan.duration_days)],
+         (user_id,plan_id,plan_code_snapshot,plan_title_snapshot,token_cost,starts_at,ends_at,
+          benefits_snapshot,badge_key_snapshot,badge_color_snapshot,comment_style_snapshot,discount_percent_snapshot)
+         VALUES($1::uuid,$2::uuid,$3,$4,$5::bigint,now(),now()+($6::int*interval '1 day'),
+                $7::jsonb,$8,$9,$10,$11)
+         RETURNING id,plan_code_snapshot,plan_title_snapshot,token_cost::text,starts_at,ends_at,
+                   benefits_snapshot,badge_key_snapshot,badge_color_snapshot,comment_style_snapshot,discount_percent_snapshot`,
+        [userId,plan.id,plan.code,plan.title,price.toString(),Number(plan.duration_days),
+         JSON.stringify(plan.benefits??[]),plan.badge_key??'member',plan.badge_color??'#7548E8',
+         plan.comment_style??'standard',Number(plan.discount_percent??0)],
       );
       const subscriptionId=subscription.rows[0].id as string;
       let firstSpinId:string|null=null;
