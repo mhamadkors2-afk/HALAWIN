@@ -212,7 +212,7 @@ app.get('/api/v1/economy/balances', async (c) => {
     return c.json({
       balances: balances.rows,
       policy: {
-        wallet: 'not_enabled_for_cash',
+        wallet: 'internal_non_withdrawable_convertible_to_tokens',
         points: 'rewards_only',
         tokens: 'non_cash_platform_units_with_manual_sham_cash_topups',
         cashWithdrawals: false,
