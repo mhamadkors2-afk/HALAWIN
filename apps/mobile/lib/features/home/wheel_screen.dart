@@ -220,11 +220,17 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
           if(_claims.isNotEmpty)...[
             const SizedBox(height:10),
             const Text('جوائز بانتظار التسليم',style:TextStyle(fontWeight:FontWeight.w800)),
-            ..._claims.map((claim)=>ListTile(
-              leading:const Icon(Icons.card_giftcard,color:Color(0xFF7548E8)),
-              title:Text(claim['prize_name']?.toString()??'جائزة'),
-              subtitle:Text('الحالة: ${claim['status']} • ${claim['prize_type']=='CASH_REWARD'?'${claim['prize_value']} ${claim['currency_code']??'SYP'}':'مطالبة جائزة'}'),
-            )),
+            ..._claims.map((claim) {
+            final isCash = claim['prize_type'] == 'CASH_REWARD';
+            final detail = isCash
+                ? '${claim['prize_value']} ${claim['currency_code'] ?? 'SYP'}'
+                : 'مطالبة جائزة';
+            return ListTile(
+              leading: const Icon(Icons.card_giftcard, color: Color(0xFF7548E8)),
+              title: Text(claim['prize_name']?.toString() ?? 'جائزة'),
+              subtitle: Text('الحالة: ${claim['status']} • $detail'),
+            );
+          }),
           ],
         ]),
       ),
