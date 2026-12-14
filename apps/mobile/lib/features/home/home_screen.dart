@@ -372,11 +372,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _radioMiniControl() {
     final radio = RadioPlaybackService.instance;
-    return StreamBuilder<PlayerState>(
-      stream: radio.player.playerStateStream,
-      initialData: radio.player.playerState,
-      builder: (context, snapshot) {
-        final playing = snapshot.data?.playing ?? false;
+    return ValueListenableBuilder<bool>(
+      valueListenable: radio.isPlaying,
+      builder: (context, playing, child) {
         return Container(
           margin: const EdgeInsets.fromLTRB(12, 6, 12, 5),
           padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 8, 6),

@@ -1,10 +1,10 @@
-import 'package:just_audio/just_audio.dart';
+import 'package:flutter/foundation.dart';\nimport 'package:just_audio/just_audio.dart';
 
 class RadioPlaybackService {
   RadioPlaybackService._();
   static final RadioPlaybackService instance = RadioPlaybackService._();
 
-  final AudioPlayer player = AudioPlayer();
+  AudioPlayer? _player;\n  AudioPlayer get player => _player ??= _createPlayer();\n  final ValueNotifier<bool> isPlaying = ValueNotifier<bool>(false);\n\n  AudioPlayer _createPlayer() {\n    final created = AudioPlayer();\n    created.playerStateStream.listen((state) => isPlaying.value = state.playing);\n    return created;\n  }
   String? activeTitle;
   String? activeUrl;
   String? activeChannelCode;
