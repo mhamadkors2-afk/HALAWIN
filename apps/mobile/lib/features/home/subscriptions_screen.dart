@@ -69,6 +69,19 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen>{
     }
   }
 
+  Color _badgeColor(dynamic raw) {
+    final value = raw?.toString() ?? '#7548E8';
+    return Color(int.tryParse(value.replaceFirst('#', 'FF'), radix: 16) ?? 0xFF7548E8);
+  }
+
+  IconData _badgeIcon(dynamic key) => switch (key?.toString()) {
+    'royal' => Icons.diamond_rounded,
+    'plus' => Icons.workspace_premium_rounded,
+    'pro' => Icons.verified_rounded,
+    'vip' => Icons.stars_rounded,
+    _ => Icons.workspace_premium_rounded,
+  };
+
   @override
   Widget build(BuildContext context)=>Scaffold(
     appBar:AppBar(title:const Text('اشتراكات HALAWIN')),
@@ -79,13 +92,40 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen>{
           color:Colors.red.withValues(alpha:.1),borderRadius:BorderRadius.circular(12)),child:Text(_error!)),
         if(_message!=null)Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(
           color:Colors.green.withValues(alpha:.1),borderRadius:BorderRadius.circular(12)),child:Text(_message!)),
-        if(_current!=null)Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(
-          crossAxisAlignment:CrossAxisAlignment.start,children:[
-            const Text('اشتراكك الحالي',style:TextStyle(fontWeight:FontWeight.w900)),
-            const SizedBox(height:8),
-            Text(_current!['plan_title_snapshot']?.toString()??'اشتراك نشط',style:const TextStyle(fontSize:18,fontWeight:FontWeight.w900)),
-            Text('ينتهي في: ${_current!['ends_at']}'),
-          ]))),
+        if(_current!=null)Builder(builder:(context){
+          final color=_badgeColor(_current!['badge_color']);
+          final benefits=_current!['benefits'];
+          final items=benefits is List?benefits.map((e)=>e.toString()).toList():<String>[];
+          return Card(
+            clipBehavior:Clip.antiAlias,
+            shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20),side:BorderSide(color:color.withValues(alpha:.65),width:1.4)),
+            child:Container(
+              decoration:BoxDecoration(
+                gradient:LinearGradient(begin:Alignment.topRight,end:Alignment.bottomLeft,
+                  colors:[color.withValues(alpha:.20),Theme.of(context).colorScheme.surface]),
+              ),
+              padding:const EdgeInsets.all(17),
+              child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Row(children:[
+                  Icon(_badgeIcon(_current!['badge_key']),color:color,size:28),
+                  const SizedBox(width:9),
+                  const Expanded(child:Text('اشتراكك المميز مفعل',style:TextStyle(fontWeight:FontWeight.w900))),
+                  Chip(label:Text(_current!['plan_title_snapshot']?.toString()??'عضوية'),backgroundColor:color.withValues(alpha:.14)),
+                ]),
+                const SizedBox(height:8),
+                Text('ينتهي في: ${_current!['ends_at']}',style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant)),
+                if((_current!['discount_percent'] as num?)?.toInt()!=null && ((_current!['discount_percent'] as num?)?.toInt()??0)>0)
+                  Padding(padding:const EdgeInsets.only(top:8),child:Text('خصم المزايا: ${_current!['discount_percent']}%',style:TextStyle(color:color,fontWeight:FontWeight.w900))),
+                if(items.isNotEmpty)...[
+                  const SizedBox(height:10),
+                  ...items.map((v)=>Padding(padding:const EdgeInsets.only(top:4),child:Row(children:[
+                    Icon(Icons.check_circle_rounded,size:16,color:color),const SizedBox(width:7),Expanded(child:Text(v)),
+                  ]))),
+                ],
+              ]),
+            ),
+          );
+        }),
         const SizedBox(height:12),
         const Text('الباقات المتاحة',style:TextStyle(fontSize:19,fontWeight:FontWeight.w900)),
         const SizedBox(height:8),
@@ -94,14 +134,29 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen>{
           final benefits=plan['benefits'];
           final benefitList=benefits is List?benefits.map((e)=>e.toString()).toList():<String>[];
           final active=_current!=null;
-          return Card(child:Padding(padding:const EdgeInsets.all(17),child:Column(
+          final badgeColor=_badgeColor(plan['badge_color']);
+          final discount=(plan['discount_percent'] as num?)?.toInt()??0;
+          return Card(
+            clipBehavior:Clip.antiAlias,
+            shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(19),side:BorderSide(color:badgeColor.withValues(alpha:.45))),
+            child:Container(
+              decoration:BoxDecoration(
+                gradient:plan['comment_style']?.toString()=='standard'?null:LinearGradient(
+                  begin:Alignment.topRight,end:Alignment.bottomLeft,
+                  colors:[badgeColor.withValues(alpha:.13),Theme.of(context).colorScheme.surface]),
+              ),
+              child:Padding(padding:const EdgeInsets.all(17),child:Column(
             crossAxisAlignment:CrossAxisAlignment.stretch,children:[
               Row(children:[
-                const Icon(Icons.workspace_premium_rounded,color:Color(0xFFFFB547),size:30),
+                Icon(_badgeIcon(plan['badge_key']),color:badgeColor,size:30),
                 const SizedBox(width:10),
                 Expanded(child:Text(plan['title']?.toString()??'باقة',style:const TextStyle(fontSize:18,fontWeight:FontWeight.w900))),
-                Text('${plan['token_price']} توكنز',style:const TextStyle(fontWeight:FontWeight.w900,color:Color(0xFF7548E8))),
+                Text('${plan['token_price']} توكنز',style:TextStyle(fontWeight:FontWeight.w900,color:badgeColor)),
               ]),
+              if(discount>0)Padding(padding:const EdgeInsets.only(top:8),child:Align(
+                alignment:AlignmentDirectional.centerStart,
+                child:Chip(avatar:Icon(Icons.local_offer_rounded,color:badgeColor,size:16),label:Text('خصم مزايا ${discount}%'),backgroundColor:badgeColor.withValues(alpha:.12)),
+              )),
               if((plan['description']?.toString()??'').isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text(plan['description'].toString())),
               const SizedBox(height:8),
               Text('المدة: ${plan['duration_days']} يوماً • لفات إضافية: ${plan['free_spins']??0}'),
@@ -112,7 +167,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen>{
               const SizedBox(height:12),
               FilledButton(onPressed:_busy||active?null:()=>_subscribe(plan),
                 child:Text(active?'لديك اشتراك نشط':_busy?'جارٍ التفعيل...':'اشترك الآن')),
-            ])));
+            ]))));
         }),
         const SizedBox(height:10),
         const Text('تُدفع الاشتراكات بالتوكنز الداخلية فقط في هذه المرحلة. لا يوجد تجديد تلقائي أو سحب نقدي.',
