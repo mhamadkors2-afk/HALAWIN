@@ -2030,7 +2030,17 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
           !/^https:\/\//i.test(streamUrl) || !URL.canParse(streamUrl)))) {
       return c.json({ error: 'validation_error' }, 400);
     }
-    if (active && !streamUrl) return c.json({ error: 'active_channel_requires_stream_url' }, 400);
+    if (active && !streamUrl) {
+      const playlist = await pool.query(
+        `SELECT 1 FROM public.radio_tracks
+         WHERE channel_id=$1::uuid AND is_active=true
+         LIMIT 1`,
+        [c.req.param('id')],
+      );
+      if ((playlist.rowCount ?? 0) === 0) {
+        return c.json({ error: 'active_channel_requires_stream_or_active_track' }, 400);
+      }
+    }
     const result = await pool.query(
       `UPDATE public.radio_channels SET title=$2,description=$3,stream_url=$4,
        is_active=$5,sort_order=$6,updated_at=now()
