@@ -4,7 +4,7 @@ import 'package:halawin_admin/main.dart';
 void main() {
   testWidgets('Admin app shows branded sign-in gate', (tester) async {
     await tester.pumpWidget(const HalawinAdminApp());
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('HALAWIN'), findsOneWidget);
   });
 }
