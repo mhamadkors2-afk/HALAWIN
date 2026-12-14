@@ -40,6 +40,9 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _error;
   String _displayName = 'عضو هلا وين';
   String _phone = '';
+  String _publicId = '';
+  String? _membershipTitle;
+  String? _membershipBadgeColor;
   Map<String, String> _balances = {};
   List<Map<String, dynamic>> _transactions = [];
   Map<String, dynamic> _overview = {};
@@ -85,6 +88,9 @@ class _HomeScreenState extends State<HomeScreen> {
             ? (user['display_name'] ?? 'عضو هلا وين').toString()
             : 'عضو هلا وين';
         _phone = user is Map ? (user['phone_e164'] ?? '').toString() : '';
+        _publicId = user is Map ? (user['public_id'] ?? '').toString() : '';
+        _membershipTitle = user is Map && user['membership_title'] != null ? user['membership_title'].toString() : null;
+        _membershipBadgeColor = user is Map && user['membership_badge_color'] != null ? user['membership_badge_color'].toString() : null;
         _balances = balances;
         _transactions = history;
         _overview = overview;
@@ -100,6 +106,32 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String _balance(String code) => _balances[code] ?? '0';
+
+  Future<void> _editDisplayName() async {
+    if (widget.authService == null) return;
+    final controller = TextEditingController(text: _displayName);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('تعديل الاسم الظاهر'),
+        content: TextField(controller: controller, autofocus: true, maxLength: 40,
+          decoration: const InputDecoration(labelText: 'الاسم الظاهر')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || value.trim().length < 2 || value.trim().length > 40) return;
+    try {
+      await widget.authService!.updateMyProfile(displayName: value);
+      await _loadAccount();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تحديث الاسم الظاهر.')));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحديث الاسم. حاول مجدداً.')));
+    }
+  }
 
   Future<void> _openWheel() async {
     if (widget.authService == null) return;
@@ -354,8 +386,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(width: 14),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_displayName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 4),
+                  Row(children: [
+                    Flexible(child: Text(_displayName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+                    if (_membershipTitle != null) ...[
+                      const SizedBox(width: 6),
+                      Icon(Icons.workspace_premium_rounded, size: 18,
+                        color: Color(int.tryParse((_membershipBadgeColor ?? '#FFB547').replaceFirst('#','FF'), radix: 16) ?? 0xFFFFB547)),
+                    ],
+                    IconButton(onPressed: _editDisplayName, tooltip: 'تعديل الاسم', icon: const Icon(Icons.edit_rounded, size: 17)),
+                  ]),
+                  if (_membershipTitle != null)
+                    Text(_membershipTitle!, style: const TextStyle(color: HalawinPalette.gold, fontSize: 11, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 3),
+                  Text('معرّفك: ${_publicId.isEmpty ? '—' : _publicId}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11)),
                   Text('الهاتف: $_phone', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
                 ])),
               ]),
