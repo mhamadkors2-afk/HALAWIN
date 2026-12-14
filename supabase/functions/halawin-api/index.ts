@@ -5,7 +5,7 @@ const { Pool } = pg;
 import { createRemoteJWKSet, jwtVerify } from 'npm:jose@6.0.8';
 import { createCustomerRoutes, verifyCustomer } from './customer_auth.ts';
 
-const app = new Hono();
+const app = new Hono().basePath('/halawin-api');
 const databaseUrl = Deno.env.get('SUPABASE_DB_URL');
 const authBaseUrl = Deno.env.get('SUPABASE_AUTH_URL') ?? `${Deno.env.get('SUPABASE_URL')}/auth/v1`;
 const authIssuer = authBaseUrl;
