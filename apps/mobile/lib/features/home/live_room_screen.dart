@@ -269,8 +269,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       if (!mounted) return;
       final serverComments = _rows(data['comments']);
       final pending = _comments.where((item) => item['pending'] == true).toList();
-      final knownIds = serverComments.map((item) => item['id']?.toString()).whereType<String>().toSet();
-      final optimistic = pending.where((item) => !knownIds.contains(item['id']?.toString()));
+      final serverBodies = serverComments.map((item) => item['body']?.toString()).whereType<String>().toSet();
+      final optimistic = pending.where((item) => !serverBodies.contains(item['body']?.toString()));
       setState(() {
         _comments = [...serverComments, ...optimistic];
         if (data['room'] is Map) {
