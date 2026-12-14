@@ -158,6 +158,9 @@ class AdminAuthService {
     required String description,
     required String status,
     required bool adminOnlyPublish,
+    required bool allowComments,
+    required bool allowReactions,
+    required bool allowGifts,
     required String streamUrl,
   }) async {
     await initialize();
@@ -166,6 +169,9 @@ class AdminAuthService {
       'description': description,
       'status': status,
       'adminOnlyPublish': adminOnlyPublish,
+      'allowComments': allowComments,
+      'allowReactions': allowReactions,
+      'allowGifts': allowGifts,
       'streamUrl': streamUrl.trim().isEmpty ? null : streamUrl.trim(),
     }, options: _authOptions);
     return Map<String, dynamic>.from(response.data as Map);
