@@ -323,7 +323,11 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
         `SELECT count(*)::int AS total,
                 count(*) FILTER(WHERE status='pending')::int AS pending,
                 count(*) FILTER(WHERE status='qualified')::int AS qualified,
-                count(*) FILTER(WHERE status='rejected')::int AS rejected
+                count(*) FILTER(WHERE status='rejected')::int AS rejected,
+                (SELECT COALESCE(SUM(amount),0)::text FROM public.referral_reward_records
+                 WHERE user_id=$1::uuid AND reward_type='TOKENS') AS tokens_earned,
+                (SELECT COALESCE(SUM(amount),0)::text FROM public.referral_reward_records
+                 WHERE user_id=$1::uuid AND reward_type='FREE_SPIN') AS free_spins_earned
          FROM public.referrals WHERE referrer_user_id=$1::uuid`,
         [userId],
       ),
