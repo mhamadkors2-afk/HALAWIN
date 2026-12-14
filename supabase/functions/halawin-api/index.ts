@@ -142,7 +142,7 @@ app.get('/api/v1/me', async (c) => {
      FROM public.app_users u LEFT JOIN public.user_profiles p ON p.user_id=u.id
      LEFT JOIN LATERAL (
        SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,
-              s.comment_style_snapshot,s.discount_percent_snapshot,s.ends_at
+              s.comment_style_snapshot,s.profile_frame_key_snapshot,s.comment_frame_key_snapshot,s.discount_percent_snapshot,s.ends_at
        FROM public.user_subscriptions s
        WHERE s.user_id=u.id AND s.status='active' AND s.ends_at>now()
        ORDER BY s.ends_at DESC LIMIT 1

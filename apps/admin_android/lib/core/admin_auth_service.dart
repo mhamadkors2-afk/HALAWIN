@@ -434,6 +434,18 @@ class AdminAuthService {
     return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  Future<Map<String, dynamic>> createWheelVersion({
+    required List<Map<String, dynamic>> segments,
+    String? notes,
+  }) async {
+    await initialize();
+    final response = await _api.post('/api/v1/admin/wheel/versions', data: {
+      'segments': segments,
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    }, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<void> saveWheelSettings({
     required bool enabled,
     required int tokenCost,

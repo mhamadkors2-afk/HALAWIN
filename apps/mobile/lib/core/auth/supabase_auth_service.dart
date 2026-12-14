@@ -339,6 +339,18 @@ class SupabaseAuthService {
     await _apiDio!.post('/api/v1/live-room/reactions', data: {'reactionCode': reactionCode}, options: _authOptions);
   }
 
+  Future<Map<String, dynamic>> getNotifications({int afterId = 0}) async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/notifications',
+      queryParameters: {'afterId': afterId}, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<void> markNotificationRead(int id) async {
+    await initialize();
+    await _apiDio!.post('/api/v1/notifications/$id/read', options: _authOptions);
+  }
+
   Future<void> signOut() async {
     await initialize();
     try {

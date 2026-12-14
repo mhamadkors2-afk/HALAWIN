@@ -336,6 +336,31 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     return c.json({profile:result.rows[0]});
   });
 
+  routes.get('/api/v1/notifications', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId = await verifyCustomer(c, pool);
+    if (!userId) return c.json({ error: 'unauthorized' }, 401);
+    const afterRaw = c.req.query('afterId');
+    const afterId = afterRaw === undefined ? 0 : Number(afterRaw);
+    if (!Number.isSafeInteger(afterId) || afterId < 0) return c.json({ error: 'validation_error' }, 400);
+    const [rows, unread] = await Promise.all([
+      pool.query(`SELECT id,notification_type,title,body,payload,read_at,created_at
+        FROM public.user_notifications WHERE user_id=$1::uuid AND id>$2 ORDER BY id DESC LIMIT 30`, [userId, afterId]),
+      pool.query('SELECT count(*)::int AS count FROM public.user_notifications WHERE user_id=$1::uuid AND read_at IS NULL', [userId]),
+    ]);
+    return c.json({ notifications: rows.rows.reverse(), unreadCount: Number(unread.rows[0]?.count ?? 0) });
+  });
+
+  routes.post('/api/v1/notifications/:id/read', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId = await verifyCustomer(c, pool);
+    if (!userId) return c.json({ error: 'unauthorized' }, 401);
+    const id = Number(c.req.param('id'));
+    if (!Number.isSafeInteger(id) || id <= 0) return c.json({ error: 'validation_error' }, 400);
+    await pool.query('UPDATE public.user_notifications SET read_at=COALESCE(read_at,now()) WHERE id=$1 AND user_id=$2::uuid', [id, userId]);
+    return c.json({ success: true });
+  });
+
   routes.get('/api/v1/subscriptions',async(c)=>{
     if(!pool)return c.json({error:'service_not_configured'},503);
     const userId=await verifyCustomer(c,pool);
@@ -352,7 +377,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
         `SELECT s.id,s.plan_code_snapshot,s.plan_title_snapshot,s.starts_at,s.ends_at,s.token_cost::text,
                 s.benefits_snapshot AS benefits,s.badge_key_snapshot AS badge_key,
                 s.badge_color_snapshot AS badge_color,s.comment_style_snapshot AS comment_style,
-                s.discount_percent_snapshot AS discount_percent,p.free_spins
+                s.discount_percent_snapshot AS discount_percent,s.profile_frame_key_snapshot AS profile_frame_key,\n                s.comment_frame_key_snapshot AS comment_frame_key,p.free_spins
          FROM public.user_subscriptions s JOIN public.subscription_plans p ON p.id=s.plan_id
          WHERE s.user_id=$1::uuid AND s.status='active' AND s.ends_at>now()
          ORDER BY s.ends_at DESC LIMIT 1`,
@@ -447,7 +472,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
                    benefits_snapshot,badge_key_snapshot,badge_color_snapshot,comment_style_snapshot,discount_percent_snapshot`,
         [userId,plan.id,plan.code,plan.title,price.toString(),Number(plan.duration_days),
          JSON.stringify(plan.benefits??[]),plan.badge_key??'member',plan.badge_color??'#7548E8',
-         plan.comment_style??'standard',Number(plan.discount_percent??0)],
+         plan.comment_style??'standard',Number(plan.discount_percent??0),plan.profile_frame_key??'none',plan.comment_frame_key??'standard'],
       );
       const subscriptionId=subscription.rows[0].id as string;
       let firstSpinId:string|null=null;
@@ -508,21 +533,21 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const badgeKey=typeof body?.badgeKey==='string'?body.badgeKey.trim():'member';
     const badgeColor=typeof body?.badgeColor==='string'?body.badgeColor:'#7548E8';
     const commentStyle=typeof body?.commentStyle==='string'?body.commentStyle:'standard';
-    const discountPercent=Number(body?.discountPercent??0);
+    const discountPercent=Number(body?.discountPercent??0);\n    const profileFrameKey=typeof body?.profileFrameKey==='string'?body.profileFrameKey:'none';\n    const commentFrameKey=typeof body?.commentFrameKey==='string'?body.commentFrameKey:'standard';
     if(!/^[a-z0-9_-]{2,60}$/.test(code)||!title||title.length>120||
        !Number.isInteger(days)||days<1||days>3650||!Number.isSafeInteger(price)||price<0||
        !Number.isInteger(spins)||spins<0||spins>100||benefits.length>30||
        benefits.some((v:any)=>typeof v!=='string'||v.length>180)||
        !/^[a-z0-9_-]{2,40}$/.test(badgeKey)||!/^#[0-9A-Fa-f]{6}$/.test(badgeColor)||
        !['standard','highlight','premium_glow','royal'].includes(commentStyle)||
-       !Number.isInteger(discountPercent)||discountPercent<0||discountPercent>90||
+       !Number.isInteger(discountPercent)||discountPercent<0||discountPercent>90||\n       !['none','amethyst','royal','aurora','gold'].includes(profileFrameKey)||\n       !['standard','ornate','royal','crystal','neon'].includes(commentFrameKey)||
        typeof body?.isActive!=='boolean')return c.json({error:'validation_error'},400);
     try{
       const result=await pool.query(
         `INSERT INTO public.subscription_plans
           (code,title,description,duration_days,token_price,free_spins,benefits,is_active,badge_key,badge_color,comment_style,discount_percent,created_by,updated_by)
          VALUES($1,$2,$3,$4,$5::bigint,$6,$7::jsonb,$8,$9,$10,$11,$12,$13::uuid,$13::uuid) RETURNING *`,
-        [code,title,typeof body.description==='string'?body.description:null,days,String(price),spins,JSON.stringify(benefits),body.isActive,badgeKey,badgeColor,commentStyle,discountPercent,actor],
+        [code,title,typeof body.description==='string'?body.description:null,days,String(price),spins,JSON.stringify(benefits),body.isActive,badgeKey,badgeColor,commentStyle,discountPercent,profileFrameKey,commentFrameKey,actor],
       );
       await pool.query(
         `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
@@ -549,23 +574,23 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const badgeKey=typeof body?.badgeKey==='string'?body.badgeKey.trim():'member';
     const badgeColor=typeof body?.badgeColor==='string'?body.badgeColor:'#7548E8';
     const commentStyle=typeof body?.commentStyle==='string'?body.commentStyle:'standard';
-    const discountPercent=Number(body?.discountPercent??0);
+    const discountPercent=Number(body?.discountPercent??0);\n    const profileFrameKey=typeof body?.profileFrameKey==='string'?body.profileFrameKey:'none';\n    const commentFrameKey=typeof body?.commentFrameKey==='string'?body.commentFrameKey:'standard';
     if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id'))||typeof body?.title!=='string'||!body.title.trim()||
        !Number.isInteger(days)||days<1||days>3650||!Number.isSafeInteger(price)||price<0||
        !Number.isInteger(spins)||spins<0||spins>100||benefits.length>30||
        benefits.some((v:any)=>typeof v!=='string'||v.length>180)||
        !/^[a-z0-9_-]{2,40}$/.test(badgeKey)||!/^#[0-9A-Fa-f]{6}$/.test(badgeColor)||
        !['standard','highlight','premium_glow','royal'].includes(commentStyle)||
-       !Number.isInteger(discountPercent)||discountPercent<0||discountPercent>90||typeof body?.isActive!=='boolean'){
+       !Number.isInteger(discountPercent)||discountPercent<0||discountPercent>90||\n       !['none','amethyst','royal','aurora','gold'].includes(profileFrameKey)||\n       !['standard','ornate','royal','crystal','neon'].includes(commentFrameKey)||typeof body?.isActive!=='boolean'){
       return c.json({error:'validation_error'},400);
     }
     const result=await pool.query(
       `UPDATE public.subscription_plans SET title=$2,description=$3,duration_days=$4,token_price=$5::bigint,
        free_spins=$6,benefits=$7::jsonb,is_active=$8,badge_key=$9,badge_color=$10,comment_style=$11,
-        discount_percent=$12,updated_by=$13::uuid,updated_at=now()
+        discount_percent=$12,profile_frame_key=$13,comment_frame_key=$14,updated_by=$15::uuid,updated_at=now()
        WHERE id=$1::uuid RETURNING *`,
       [c.req.param('id'),body.title.trim(),typeof body.description==='string'?body.description:null,
-       days,String(price),spins,JSON.stringify(benefits),body.isActive,badgeKey,badgeColor,commentStyle,discountPercent,actor],
+       days,String(price),spins,JSON.stringify(benefits),body.isActive,badgeKey,badgeColor,commentStyle,discountPercent,profileFrameKey,commentFrameKey,actor],
     );
     if(result.rowCount!==1)return c.json({error:'subscription_plan_not_found'},404);
     await pool.query(
@@ -1852,25 +1877,32 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const actor = await adminId(c, jwks, issuer);
     if (!actor) return c.json({ error: 'unauthorized' }, 401);
     if (!await can(pool, actor, 'rooms.manage')) return c.json({ error: 'forbidden' }, 403);
-    const room = await pool.query("SELECT id FROM public.live_rooms WHERE code='main' LIMIT 1");
-    if (!room.rows[0]) return c.json({ comments: [], gifts: [] });
-    const [comments, gifts] = await Promise.all([
+    const room = await pool.query("SELECT id,status,started_at FROM public.live_rooms WHERE code='main' LIMIT 1");
+    if (!room.rows[0] || room.rows[0].status !== 'live' || !room.rows[0].started_at) {
+      return c.json({ roomLive: false, comments: [], gifts: [], reactions: [] });
+    }
+    const roomId = room.rows[0].id;
+    const startedAt = room.rows[0].started_at;
+    const [comments, gifts, reactions] = await Promise.all([
       pool.query(
         `SELECT c.id,c.body,c.moderation_status,c.created_at,p.display_name,p.public_id,
                 sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
                 sub.badge_key_snapshot AS membership_badge_key,sub.badge_color_snapshot AS membership_badge_color,
-                sub.comment_style_snapshot AS membership_comment_style
+                sub.comment_style_snapshot AS membership_comment_style,
+                sub.profile_frame_key_snapshot AS profile_frame_key,
+                sub.comment_frame_key_snapshot AS comment_frame_key
          FROM public.live_room_comments c
          LEFT JOIN public.user_profiles p ON p.user_id=c.user_id
          LEFT JOIN LATERAL (
-           SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,s.comment_style_snapshot
+           SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,
+                  s.comment_style_snapshot,s.profile_frame_key_snapshot,s.comment_frame_key_snapshot
            FROM public.user_subscriptions s
            WHERE s.user_id=c.user_id AND s.status='active' AND s.ends_at>now()
            ORDER BY s.ends_at DESC LIMIT 1
          ) sub ON true
-         WHERE c.room_id=$1::uuid
+         WHERE c.room_id=$1::uuid AND c.created_at >= $2::timestamptz
          ORDER BY c.created_at DESC LIMIT 60`,
-        [room.rows[0].id],
+        [roomId, startedAt],
       ),
       pool.query(
         `SELECT g.id,g.quantity,g.total_tokens::text,g.created_at,p.display_name,
@@ -1878,12 +1910,20 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
          FROM public.live_room_gifts g
          JOIN public.gift_catalog cat ON cat.id=g.gift_id
          LEFT JOIN public.user_profiles p ON p.user_id=g.sender_user_id
-         WHERE g.room_id=$1::uuid
+         WHERE g.room_id=$1::uuid AND g.created_at >= $2::timestamptz
          ORDER BY g.created_at DESC LIMIT 40`,
-        [room.rows[0].id],
+        [roomId, startedAt],
+      ),
+      pool.query(
+        `SELECT r.id,r.reaction_code,r.created_at,p.display_name,p.public_id
+         FROM public.live_room_reactions r
+         LEFT JOIN public.user_profiles p ON p.user_id=r.user_id
+         WHERE r.room_id=$1::uuid AND r.created_at >= $2::timestamptz
+         ORDER BY r.created_at DESC LIMIT 60`,
+        [roomId, startedAt],
       ),
     ]);
-    return c.json({ comments: comments.rows, gifts: gifts.rows });
+    return c.json({ roomLive: true, comments: comments.rows.reverse(), gifts: gifts.rows, reactions: reactions.rows });
   });
 
   routes.post('/api/v1/admin/live-room/comments/:commentId/moderate', async (c) => {
@@ -1936,28 +1976,39 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
           !/^https:\/\//i.test(streamUrl) || !URL.canParse(streamUrl)))) {
       return c.json({ error: 'validation_error' }, 400);
     }
+    const client = await pool.connect();
     try {
-      const result = await pool.query(
+      await client.query('BEGIN');
+      const current = await client.query("SELECT id,status FROM public.live_rooms WHERE code='main' FOR UPDATE");
+      if (!current.rows[0]) { await client.query('ROLLBACK'); return c.json({ error: 'room_not_found' }, 404); }
+      const wasLive = current.rows[0].status === 'live';
+      const becomesLive = status === 'live';
+      if (wasLive !== becomesLive) {
+        await client.query('DELETE FROM public.live_room_comments WHERE room_id=$1::uuid', [current.rows[0].id]);
+        await client.query('DELETE FROM public.live_room_reactions WHERE room_id=$1::uuid', [current.rows[0].id]);
+      }
+      const result = await client.query(
         `UPDATE public.live_rooms SET title=$1,description=$2,status=$3,
           admin_only_publish=$4,allow_comments=$5,allow_reactions=$6,allow_gifts=$7,stream_url=$8,
           started_at=CASE WHEN $3='live' AND status<>'live' THEN now() WHEN $3<>'live' THEN started_at ELSE started_at END,
-          ended_at=CASE WHEN $3='closed' AND status<>'closed' THEN now() WHEN $3<>'closed' THEN NULL ELSE ended_at END,
+          ended_at=CASE WHEN status='live' AND $3<>'live' THEN now() WHEN $3='live' THEN NULL ELSE ended_at END,
           updated_at=now()
          WHERE code='main'
          RETURNING code,title,description,status,admin_only_publish,allow_comments,allow_reactions,allow_gifts,stream_url,started_at,ended_at`,
         [title,description,status,adminOnlyPublish,allowComments,allowReactions,allowGifts,streamUrl],
       );
-      if (!result.rowCount) return c.json({ error: 'room_not_found' }, 404);
-      await pool.query(
+      await client.query(
         `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
          VALUES($1::uuid,'live_room.settings_updated','live_room','main',$2::jsonb)`,
-        [actor,JSON.stringify({status,streamUrlConfigured:Boolean(streamUrl),adminOnlyPublish,allowComments,allowReactions,allowGifts})],
+        [actor,JSON.stringify({status,streamUrlConfigured:Boolean(streamUrl),adminOnlyPublish,allowComments,allowReactions,allowGifts,sessionBoundaryChanged:wasLive!==becomesLive})],
       );
+      await client.query('COMMIT');
       return c.json({ room: result.rows[0] });
     } catch (error) {
+      await client.query('ROLLBACK').catch(()=>undefined);
       console.error('Live room update failed', error);
       return c.json({ error: 'live_room_update_failed' }, 500);
-    }
+    } finally { client.release(); }
   });
 
   routes.get('/api/v1/admin/radio/channels', async (c) => {
@@ -2291,7 +2342,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
        FROM public.live_rooms WHERE code='main' LIMIT 1`,
     );
     if(!room.rows[0])return c.json({error:'room_not_found'},404);
-    const [comments,gifts,catalog]=await Promise.all([
+    if (room.rows[0].status !== 'live') {\n      const catalog = await pool.query('SELECT code,title,icon_key,token_cost::text FROM public.gift_catalog WHERE is_active=true ORDER BY sort_order,title');\n      return c.json({room:room.rows[0],comments:[],gifts:[],catalog:catalog.rows});\n    }\n    const [comments,gifts,catalog]=await Promise.all([
       pool.query(
         `SELECT c.id,c.body,c.created_at,p.display_name,p.public_id,
                 sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
@@ -2356,7 +2407,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if(!userId)return c.json({error:'unauthorized'},401);
     const body=await c.req.json().catch(()=>null) as any;
     const code=typeof body?.reactionCode==='string'?body.reactionCode:'';
-    if(!['like','heart','laugh','clap','wow'].includes(code))return c.json({error:'validation_error'},400);
+    if(!['like','heart','laugh','clap','wow','cry','happy','angry'].includes(code))return c.json({error:'validation_error'},400);
     const room=await pool.query("SELECT id,status,allow_reactions FROM public.live_rooms WHERE code='main'");
     if(!room.rows[0]||room.rows[0].status!=='live'||room.rows[0].allow_reactions!==true)return c.json({error:'reactions_unavailable'},409);
     await pool.query(
