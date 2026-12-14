@@ -153,6 +153,23 @@ class AdminAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> getLiveRoomSignals({int? afterId}) async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/live-room/signals', queryParameters: {
+      if (afterId != null) 'afterId': afterId,
+    }, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<void> sendLiveRoomSignal({required String eventType, String? targetId, Map<String, dynamic> payload = const {}}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/live-room/signals', data: {
+      'eventType': eventType,
+      'targetId': targetId,
+      'payload': payload,
+    }, options: _authOptions);
+  }
+
   Future<Map<String, dynamic>> saveLiveRoom({
     required String title,
     required String description,
