@@ -150,6 +150,9 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     const phone = normalizeSyrianPhone(body?.phone);
     const password = body?.password;
     const referralCode = typeof body?.referralCode === 'string' ? body.referralCode.trim().toUpperCase() : '';
+    if (!phone || typeof password !== 'string' || password.length < 10 || password.length > 128) {
+      return c.json({ error: 'validation_error', message: 'أدخل رقم هاتف سوري صحيحاً وكلمة مرور من 10 أحرف على الأقل.' }, 400);
+    }
     let referrerId: string | null = null;
     if (referralCode) {
       if (!/^[A-Z0-9]{6,16}$/.test(referralCode)) return c.json({error:'invalid_referral_code'},400);
@@ -160,35 +163,47 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
       if (referrer.rowCount !== 1) return c.json({error:'invalid_referral_code'},404);
       referrerId = referrer.rows[0].id as string;
     }
-    if (!phone || typeof password !== 'string' || password.length < 10 || password.length > 128) {
-      return c.json({ error: 'validation_error', message: 'أدخل رقم هاتف سوري صحيحاً وكلمة مرور من 10 أحرف على الأقل.' }, 400);
-    }
     if (!await rateAllowed(pool, phone, 'register')) return c.json({ error: 'rate_limited' }, 429);
     const credentials = await makePassword(password);
+    const client = await pool.connect();
+    let createdUser: {id:string; referral_code:string};
     try {
-      const result = await pool.query(
+      await client.query('BEGIN');
+      const result = await client.query(
         'INSERT INTO public.app_users(phone_e164,password_salt,password_hash,referred_by_user_id) VALUES($1,$2,$3,$4::uuid) RETURNING id,referral_code',
         [phone, credentials.salt, credentials.hash, referrerId],
       );
+      createdUser = {id:result.rows[0].id as string,referral_code:result.rows[0].referral_code as string};
       if (referrerId) {
-        await pool.query(
-          `INSERT INTO public.referrals(referrer_user_id,referred_user_id,referral_code)
-           VALUES($1::uuid,$2::uuid,$3)`,
-          [referrerId,result.rows[0].id,referralCode],
+        await client.query(
+          \`INSERT INTO public.referrals(referrer_user_id,referred_user_id,referral_code)
+           VALUES($1::uuid,$2::uuid,$3)\`,
+          [referrerId,createdUser.id,referralCode],
         );
       }
-      await pool.query(
-        `INSERT INTO public.audit_logs(actor_customer_user_id,action_code,target_type,target_id,metadata)
-         VALUES($1::uuid,'customer.registered','app_user',$1,$2::jsonb)`,
-        [result.rows[0].id,JSON.stringify({phone,referrerId,referralCode:result.rows[0].referral_code})],
+      await client.query(
+        \`INSERT INTO public.audit_logs(actor_customer_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'customer.registered','app_user',$1,$2::jsonb)\`,
+        [createdUser.id,JSON.stringify({phone,referrerId,referralCode:createdUser.referral_code})],
       );
-      const session = await issueSession(pool, result.rows[0].id);
-      return c.json({ token: session.token, expiresAt: session.expiresAt,
-        user: { id: result.rows[0].id, phone, referralCode: result.rows[0].referral_code, profileCompleted: false } }, 201);
+      await client.query('COMMIT');
     } catch (error) {
-      if ((error as { code?: string })?.code === '23505') return c.json({ error: 'phone_already_registered' }, 409);
+      await client.query('ROLLBACK').catch(() => undefined);
+      if ((error as { code?: string })?.code === '23505') {
+        return c.json({ error: 'phone_already_registered' }, 409);
+      }
       console.error('Phone registration failed', error);
       return c.json({ error: 'registration_failed' }, 500);
+    } finally {
+      client.release();
+    }
+    try {
+      const session = await issueSession(pool, createdUser.id);
+      return c.json({ token: session.token, expiresAt: session.expiresAt,
+        user: { id: createdUser.id, phone, referralCode: createdUser.referral_code, profileCompleted: false } }, 201);
+    } catch (error) {
+      console.error('Customer session creation failed after registration', error);
+      return c.json({ error: 'registration_session_failed' }, 500);
     }
   });
 
