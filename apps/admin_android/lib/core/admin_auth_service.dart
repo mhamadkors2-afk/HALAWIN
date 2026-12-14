@@ -169,6 +169,18 @@ class AdminAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> getLiveRoomActivity() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/live-room/activity', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<void> moderateLiveRoomComment({required int commentId, required String status}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/live-room/comments/$commentId/moderate',
+      data: {'status': status}, options: _authOptions);
+  }
+
   Future<Map<String, dynamic>> getLiveRoomSignals({int? afterId}) async {
     await initialize();
     final response = await _api.get('/api/v1/admin/live-room/signals', queryParameters: {
