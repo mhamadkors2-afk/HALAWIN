@@ -226,7 +226,6 @@ type WheelSegmentDraft = {
 };
 
 function WheelAdminPanel() {
-  const [config,setConfig]=useState<Record<string,unknown>>({});
   const [inventory,setInventory]=useState<Array<Record<string,unknown>>>([]);
   const [versions,setVersions]=useState<Array<Record<string,unknown>>>([]);
   const [claims,setClaims]=useState<Array<Record<string,unknown>>>([]);
@@ -262,7 +261,6 @@ function WheelAdminPanel() {
       const wheel=await wheelRes.json() as {config:Record<string,unknown>;inventory:Array<Record<string,unknown>>};
       const versionData=await versionRes.json() as {versions:Array<Record<string,unknown>>};
       const claimData=await claimsRes.json() as {claims:Array<Record<string,unknown>>};
-      setConfig(wheel.config??{});
       setInventory(wheel.inventory??[]);
       setVersions(versionData.versions??[]);
       setClaims(claimData.claims??[]);
