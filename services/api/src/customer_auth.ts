@@ -2351,5 +2351,317 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     }
   });
 
+
+  // Interactive contests, quizzes, tasks and room gifts.
+  routes.get('/api/v1/activities', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId = await verifyCustomer(c,pool);
+    if (!userId) return c.json({ error: 'unauthorized' }, 401);
+    const [contests, quizzes, tasks, gifts, entries, attempts, progress] = await Promise.all([
+      pool.query(`SELECT id,title,description,status,starts_at,ends_at,rules
+        FROM public.contests WHERE status IN ('scheduled','active')
+        ORDER BY starts_at NULLS LAST LIMIT 50`),
+      pool.query(`SELECT q.id,q.title,q.description,q.status,q.starts_at,q.ends_at,q.points_reward::text,
+          (SELECT count(*)::int FROM public.quiz_questions x WHERE x.campaign_id=q.id) AS question_count
+        FROM public.quiz_campaigns q WHERE q.status IN ('scheduled','active')
+        ORDER BY q.starts_at NULLS LAST LIMIT 50`),
+      pool.query(`SELECT id,code,title,description,task_type,target_value::text,reward_points::text,
+          starts_at,ends_at FROM public.reward_tasks WHERE is_active=true
+          AND (starts_at IS NULL OR starts_at<=now()) AND (ends_at IS NULL OR ends_at>now())
+          ORDER BY created_at DESC LIMIT 50`),
+      pool.query(`SELECT code,title,icon_key,token_cost::text FROM public.gift_catalog
+          WHERE is_active=true ORDER BY sort_order,title`),
+      pool.query('SELECT contest_id,status FROM public.contest_entries WHERE user_id=$1::uuid',[userId]),
+      pool.query('SELECT campaign_id,score,completed_at FROM public.quiz_attempts WHERE user_id=$1::uuid',[userId]),
+      pool.query('SELECT task_id,progress_value::text,completed_at,reward_transaction_id FROM public.user_task_progress WHERE user_id=$1::uuid',[userId]),
+    ]);
+    return c.json({
+      contests: contests.rows,
+      quizzes: quizzes.rows.map((row:any) => ({...row,attempted:attempts.rows.some((a:any)=>a.campaign_id===row.id)})),
+      tasks: tasks.rows.map((row:any) => {
+        const p=progress.rows.find((x:any)=>x.task_id===row.id);
+        return {...row,progress:p?.progress_value??'0',claimed:Boolean(p?.reward_transaction_id)};
+      }),
+      gifts: gifts.rows,
+      contestEntries: entries.rows,
+      quizAttempts: attempts.rows,
+    });
+  });
+
+  routes.get('/api/v1/quizzes/:id', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
+    const campaign=await pool.query(
+      `SELECT id,title,description,status,starts_at,ends_at,points_reward::text
+       FROM public.quiz_campaigns WHERE id=$1::uuid AND status='active'
+         AND (starts_at IS NULL OR starts_at<=now()) AND (ends_at IS NULL OR ends_at>now())`,
+      [c.req.param('id')],
+    );
+    if(!campaign.rowCount)return c.json({error:'quiz_unavailable'},404);
+    const previous=await pool.query('SELECT score,completed_at FROM public.quiz_attempts WHERE campaign_id=$1::uuid AND user_id=$2::uuid',[c.req.param('id'),userId]);
+    if(previous.rowCount)return c.json({campaign:campaign.rows[0],questions:[],attempt:previous.rows[0],alreadyAttempted:true});
+    const questions=await pool.query(
+      `SELECT id,question_text,options,sort_order FROM public.quiz_questions
+       WHERE campaign_id=$1::uuid ORDER BY sort_order,id`,
+      [c.req.param('id')],
+    );
+    return c.json({campaign:campaign.rows[0],questions:questions.rows,alreadyAttempted:false});
+  });
+
+  routes.post('/api/v1/quizzes/:id/attempt', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
+    const body=await c.req.json().catch(()=>null) as any;
+    if(!Array.isArray(body?.answers)||body.answers.length<1||body.answers.length>100)return c.json({error:'validation_error'},400);
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const campaign=await client.query(
+        `SELECT id,title,points_reward,status,starts_at,ends_at FROM public.quiz_campaigns
+         WHERE id=$1::uuid FOR UPDATE`,[c.req.param('id')],
+      );
+      const q=campaign.rows[0];
+      if(!q||q.status!=='active'||(q.starts_at&&new Date(q.starts_at)>new Date())||(q.ends_at&&new Date(q.ends_at)<=new Date())){
+        await client.query('ROLLBACK');return c.json({error:'quiz_unavailable'},409);
+      }
+      const questions=await client.query(
+        'SELECT id,correct_option_index FROM public.quiz_questions WHERE campaign_id=$1::uuid ORDER BY sort_order,id',
+        [q.id],
+      );
+      if(questions.rowCount===0||body.answers.length!==questions.rowCount){
+        await client.query('ROLLBACK');return c.json({error:'answer_count_mismatch'},400);
+      }
+      const answers=new Map<string,number>();
+      for(const answer of body.answers){
+        if(typeof answer?.questionId!=='string'||!Number.isInteger(answer?.optionIndex)||answers.has(answer.questionId)){
+          await client.query('ROLLBACK');return c.json({error:'invalid_answers'},400);
+        }
+        answers.set(answer.questionId,answer.optionIndex);
+      }
+      if(questions.rows.some((row:any)=>!answers.has(row.id))){
+        await client.query('ROLLBACK');return c.json({error:'missing_answer'},400);
+      }
+      const score=questions.rows.reduce((sum:number,row:any)=>sum+(answers.get(row.id)===Number(row.correct_option_index)?1:0),0);
+      const attempt=await client.query(
+        `INSERT INTO public.quiz_attempts(campaign_id,user_id,score,answers)
+         VALUES($1::uuid,$2::uuid,$3,$4::jsonb) RETURNING id,score,completed_at`,
+        [q.id,userId,score,JSON.stringify([...answers.entries()].map(([questionId,optionIndex])=>({questionId,optionIndex})))],
+      );
+      const points=(BigInt(String(q.points_reward))*BigInt(score))/BigInt(questions.rowCount);
+      if(points>0n){
+        await client.query(
+          `INSERT INTO public.ledger_accounts(owner_user_id,unit_code,account_kind)
+           VALUES($1::uuid,'POINTS','user')
+           ON CONFLICT(owner_user_id,unit_code) WHERE owner_user_id IS NOT NULL DO NOTHING`,[userId],
+        );
+        const accounts=await client.query(
+          `SELECT id,account_kind FROM public.ledger_accounts WHERE unit_code='POINTS' AND
+           ((owner_user_id=$1::uuid AND account_kind='user') OR (account_code='points_issuance' AND account_kind='system')) FOR UPDATE`,[userId],
+        );
+        const userAccount=accounts.rows.find((x:any)=>x.account_kind==='user');
+        const issuance=accounts.rows.find((x:any)=>x.account_kind==='system');
+        if(!userAccount||!issuance)throw new Error('points_ledger_accounts_missing');
+        const tx=await client.query(
+          `INSERT INTO public.ledger_transactions
+           (unit_code,transaction_type,source_type,source_id,idempotency_key,status,actor_customer_user_id,metadata)
+           VALUES('POINTS','quiz_reward','quiz_attempt',$1,$2,'draft',$3::uuid,$4::jsonb) RETURNING id`,
+          [attempt.rows[0].id,`quiz-reward:${attempt.rows[0].id}`,userId,JSON.stringify({campaignId:q.id,score,total:questions.rowCount})],
+        );
+        await client.query(
+          `INSERT INTO public.ledger_entries(transaction_id,account_id,unit_code,side,amount)
+           VALUES($1::uuid,$2::uuid,'POINTS','debit',$4::bigint),($1::uuid,$3::uuid,'POINTS','credit',$4::bigint)`,
+          [tx.rows[0].id,issuance.id,userAccount.id,points.toString()],
+        );
+        await client.query("UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",[tx.rows[0].id]);
+      }
+      await client.query('COMMIT');
+      return c.json({success:true,attempt:attempt.rows[0],score,totalQuestions:questions.rowCount,pointsAwarded:points.toString()});
+    }catch(error){
+      await client.query('ROLLBACK').catch(()=>undefined);
+      if((error as {code?:string})?.code==='23505')return c.json({error:'quiz_already_attempted'},409);
+      console.error('Quiz attempt failed',error);return c.json({error:'quiz_attempt_failed'},500);
+    }finally{client.release();}
+  });
+
+  routes.post('/api/v1/contests/:id/enter', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
+    const contest=await pool.query(
+      `SELECT id,status,starts_at,ends_at FROM public.contests WHERE id=$1::uuid`,
+      [c.req.param('id')],
+    );
+    const row=contest.rows[0];
+    if(!row||row.status!=='active'||(row.starts_at&&new Date(row.starts_at)>new Date())||(row.ends_at&&new Date(row.ends_at)<=new Date())){
+      return c.json({error:'contest_unavailable'},409);
+    }
+    try{
+      const result=await pool.query(
+        `INSERT INTO public.contest_entries(contest_id,user_id,entry_data)
+         VALUES($1::uuid,$2::uuid,'{}'::jsonb)
+         ON CONFLICT(contest_id,user_id) DO NOTHING
+         RETURNING id,status,created_at`,
+        [row.id,userId],
+      );
+      if(result.rowCount)return c.json({success:true,entry:result.rows[0]},201);
+      const existing=await pool.query('SELECT id,status,created_at FROM public.contest_entries WHERE contest_id=$1::uuid AND user_id=$2::uuid',[row.id,userId]);
+      return c.json({success:true,entry:existing.rows[0],replayed:true});
+    }catch(error){console.error('Contest entry failed',error);return c.json({error:'contest_entry_failed'},500);}
+  });
+
+  routes.post('/api/v1/tasks/:id/claim', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const taskResult=await client.query(
+        `SELECT * FROM public.reward_tasks WHERE id=$1::uuid AND is_active=true
+         AND (starts_at IS NULL OR starts_at<=now()) AND (ends_at IS NULL OR ends_at>now()) FOR UPDATE`,
+        [c.req.param('id')],
+      );
+      const task=taskResult.rows[0];
+      if(!task){await client.query('ROLLBACK');return c.json({error:'task_unavailable'},404);}
+      let progress=0n;
+      const type=String(task.task_type);
+      if(type==='profile_complete'){
+        const r=await client.query('SELECT profile_completed FROM public.app_users WHERE id=$1::uuid',[userId]);
+        progress=r.rows[0]?.profile_completed===true?1n:0n;
+      }else if(type==='qualified_referrals'){
+        const r=await client.query("SELECT count(*)::text AS count FROM public.referrals WHERE referrer_user_id=$1::uuid AND status='qualified'",[userId]);
+        progress=BigInt(r.rows[0]?.count??'0');
+      }else if(type==='quiz_completed'){
+        const r=await client.query('SELECT count(*)::text AS count FROM public.quiz_attempts WHERE user_id=$1::uuid',[userId]);
+        progress=BigInt(r.rows[0]?.count??'0');
+      }else if(type==='contest_entries'){
+        const r=await client.query("SELECT count(*)::text AS count FROM public.contest_entries WHERE user_id=$1::uuid AND status='valid'",[userId]);
+        progress=BigInt(r.rows[0]?.count??'0');
+      }else if(type==='market_delivered'){
+        const r=await client.query("SELECT count(*)::text AS count FROM public.market_orders WHERE user_id=$1::uuid AND status='delivered'",[userId]);
+        progress=BigInt(r.rows[0]?.count??'0');
+      }
+      const target=BigInt(String(task.target_value));
+      const existing=await client.query('SELECT id,reward_transaction_id FROM public.user_task_progress WHERE task_id=$1::uuid AND user_id=$2::uuid FOR UPDATE',[task.id,userId]);
+      if(existing.rows[0]?.reward_transaction_id){
+        await client.query('ROLLBACK');return c.json({error:'task_already_claimed'},409);
+      }
+      if(progress<target){
+        await client.query('ROLLBACK');return c.json({error:'task_not_completed',progress:progress.toString(),target:target.toString()},409);
+      }
+      let progressId=existing.rows[0]?.id;
+      if(!progressId){
+        const ins=await client.query(
+          `INSERT INTO public.user_task_progress(task_id,user_id,progress_value,completed_at)
+           VALUES($1::uuid,$2::uuid,$3::bigint,now()) RETURNING id`,
+          [task.id,userId,progress.toString()],
+        );
+        progressId=ins.rows[0].id;
+      }else{
+        await client.query('UPDATE public.user_task_progress SET progress_value=$3::bigint,completed_at=now(),updated_at=now() WHERE id=$1::uuid AND user_id=$2::uuid',[progressId,userId,progress.toString()]);
+      }
+      const reward=BigInt(String(task.reward_points));
+      let transactionId=null;
+      if(reward>0n){
+        await client.query(
+          `INSERT INTO public.ledger_accounts(owner_user_id,unit_code,account_kind)
+           VALUES($1::uuid,'POINTS','user')
+           ON CONFLICT(owner_user_id,unit_code) WHERE owner_user_id IS NOT NULL DO NOTHING`,[userId],
+        );
+        const accounts=await client.query(
+          `SELECT id,account_kind FROM public.ledger_accounts WHERE unit_code='POINTS' AND
+           ((owner_user_id=$1::uuid AND account_kind='user') OR (account_code='points_issuance' AND account_kind='system')) FOR UPDATE`,[userId],
+        );
+        const userAccount=accounts.rows.find((x:any)=>x.account_kind==='user');
+        const issuance=accounts.rows.find((x:any)=>x.account_kind==='system');
+        if(!userAccount||!issuance)throw new Error('task_points_accounts_missing');
+        const tx=await client.query(
+          `INSERT INTO public.ledger_transactions
+           (unit_code,transaction_type,source_type,source_id,idempotency_key,status,actor_customer_user_id,metadata)
+           VALUES('POINTS','task_reward','task_progress',$1,$2,'draft',$3::uuid,$4::jsonb) RETURNING id`,
+          [progressId,`task-reward:${progressId}`,userId,JSON.stringify({taskId:task.id,taskCode:task.code})],
+        );
+        transactionId=tx.rows[0].id;
+        await client.query(
+          `INSERT INTO public.ledger_entries(transaction_id,account_id,unit_code,side,amount)
+           VALUES($1::uuid,$2::uuid,'POINTS','debit',$4::bigint),($1::uuid,$3::uuid,'POINTS','credit',$4::bigint)`,
+          [transactionId,issuance.id,userAccount.id,reward.toString()],
+        );
+        await client.query("UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",[transactionId]);
+      }
+      await client.query('UPDATE public.user_task_progress SET reward_transaction_id=$2::uuid,completed_at=now(),updated_at=now() WHERE id=$1::uuid',[progressId,transactionId]);
+      await client.query('COMMIT');
+      return c.json({success:true,progress:progress.toString(),rewardPoints:reward.toString(),transactionId});
+    }catch(error){
+      await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Task reward claim failed',error);return c.json({error:'task_claim_failed'},500);
+    }finally{client.release();}
+  });
+
+  routes.post('/api/v1/live-room/gifts', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId=await verifyCustomer(c,pool);
+    if(!userId)return c.json({error:'unauthorized'},401);
+    const body=await c.req.json().catch(()=>null) as any;
+    const code=typeof body?.giftCode==='string'?body.giftCode.trim():'';
+    const quantity=Number(body?.quantity??1);
+    if(!/^[a-z0-9_-]{2,40}$/.test(code)||!Number.isInteger(quantity)||quantity<1||quantity>100)return c.json({error:'validation_error'},400);
+    const client=await pool.connect();
+    try{
+      await client.query('BEGIN');
+      const room=await client.query("SELECT id,status,allow_gifts FROM public.live_rooms WHERE code='main' FOR UPDATE");
+      if(!room.rows[0]||room.rows[0].status!=='live'||room.rows[0].allow_gifts!==true){
+        await client.query('ROLLBACK');return c.json({error:'gifts_unavailable'},409);
+      }
+      const gift=await client.query('SELECT id,title,token_cost FROM public.gift_catalog WHERE code=$1 AND is_active=true',[code]);
+      if(!gift.rows[0]){await client.query('ROLLBACK');return c.json({error:'gift_unavailable'},404);}
+      const total=BigInt(String(gift.rows[0].token_cost))*BigInt(quantity);
+      await client.query(
+        `INSERT INTO public.ledger_accounts(owner_user_id,unit_code,account_kind)
+         VALUES($1::uuid,'TOKENS','user')
+         ON CONFLICT(owner_user_id,unit_code) WHERE owner_user_id IS NOT NULL DO NOTHING`,[userId],
+      );
+      const accounts=await client.query(
+        `SELECT id,account_kind FROM public.ledger_accounts WHERE unit_code='TOKENS' AND
+         ((owner_user_id=$1::uuid AND account_kind='user') OR (account_code='tokens_issuance' AND account_kind='system')) FOR UPDATE`,[userId],
+      );
+      const userAccount=accounts.rows.find((x:any)=>x.account_kind==='user');
+      const issuance=accounts.rows.find((x:any)=>x.account_kind==='system');
+      if(!userAccount||!issuance)throw new Error('gift_ledger_accounts_missing');
+      const balance=await client.query('SELECT balance::text FROM public.ledger_account_balances WHERE account_id=$1::uuid',[userAccount.id]);
+      if(BigInt(balance.rows[0]?.balance??'0')<total){await client.query('ROLLBACK');return c.json({error:'insufficient_tokens'},409);}
+      const giftId=randomUUID();
+      const tx=await client.query(
+        `INSERT INTO public.ledger_transactions
+         (unit_code,transaction_type,source_type,source_id,idempotency_key,status,actor_customer_user_id,metadata)
+         VALUES('TOKENS','live_gift_send','live_room_gift',$1,$2,'draft',$3::uuid,$4::jsonb) RETURNING id`,
+        [giftId,`live-gift:${giftId}`,userId,JSON.stringify({giftCode:code,quantity})],
+      );
+      await client.query(
+        `INSERT INTO public.ledger_entries(transaction_id,account_id,unit_code,side,amount)
+         VALUES($1::uuid,$2::uuid,'TOKENS','debit',$4::bigint),($1::uuid,$3::uuid,'TOKENS','credit',$4::bigint)`,
+        [tx.rows[0].id,userAccount.id,issuance.id,total.toString()],
+      );
+      await client.query("UPDATE public.ledger_transactions SET status='posted',posted_at=now() WHERE id=$1::uuid",[tx.rows[0].id]);
+      const result=await client.query(
+        `INSERT INTO public.live_room_gifts(room_id,sender_user_id,gift_id,quantity,total_tokens,ledger_transaction_id)
+         VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5::bigint,$6::uuid)
+         RETURNING id,quantity,total_tokens::text,created_at`,
+        [room.rows[0].id,userId,gift.rows[0].id,quantity,total.toString(),tx.rows[0].id],
+      );
+      await client.query('COMMIT');
+      return c.json({success:true,gift:result.rows[0],giftTitle:gift.rows[0].title},201);
+    }catch(error){
+      await client.query('ROLLBACK').catch(()=>undefined);
+      console.error('Live room gift failed',error);return c.json({error:'gift_send_failed'},500);
+    }finally{client.release();}
+  });
+
   return routes;
 }
