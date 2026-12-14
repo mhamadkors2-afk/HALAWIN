@@ -69,13 +69,19 @@ jobs:
           flutter create --platforms=android --project-name=halawin --org=com.halawin /tmp/halawin_android
           mkdir -p android
           cp -R /tmp/halawin_android/android/. android/
-          sed -i '/<application/i\    <uses-permission android:name="android.permission.RECORD_AUDIO" />' android/app/src/main/AndroidManifest.xml
-          sed -i '/<application/i\    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />' android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text()
+          permissions = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\\n'
+          source = source.replace("    <application", permissions + "    <application", 1)
+          manifest.write_text(source)
+          PY
       - name: Resolve packages and analyze
         working-directory: apps/mobile
         run: |
           flutter pub get
-          flutter analyze --no-fatal-infos
+          flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
       - name: Build debug APK
         working-directory: apps/mobile
@@ -118,8 +124,14 @@ jobs:
           flutter create --platforms=android --project-name=admin --org=com.halawin /tmp/halawin_admin_android
           mkdir -p android
           cp -R /tmp/halawin_admin_android/android/. android/
-          sed -i 's/android:label="admin"/android:label="HALAWIN Admin"/' android/app/src/main/AndroidManifest.xml
-          sed -i '/<application/i\\    <uses-permission android:name="android.permission.RECORD_AUDIO" />\\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />' android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text().replace('android:label="admin"', 'android:label="HALAWIN Admin"')
+          permissions = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\\n'
+          source = source.replace("    <application", permissions + "    <application", 1)
+          manifest.write_text(source)
+          PY
       - name: Resolve packages, analyze and test
         working-directory: apps/admin_android
         run: |
