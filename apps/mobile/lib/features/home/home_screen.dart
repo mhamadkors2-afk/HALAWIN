@@ -164,10 +164,10 @@ class _HomeScreenState extends State<HomeScreen> {
           _heroCard(),
           const SizedBox(height: 16),
           if (_error != null) _errorCard(),
-          _sectionTitle('رصيدك في هلا وين', 'أرصدة داخلية غير نقدية'),
+          _sectionTitle('أرصدتك في هلا وين', 'رصيد المحفظة لا يُسحب ويُحوّل إلى توكنز فقط'),
           const SizedBox(height: 10),
           Row(children: [
-            Expanded(child: _balanceCard('المحفظة', _balance('WALLET'), Icons.account_balance_wallet_rounded)),
+            Expanded(child: _balanceCard('رصيد المحفظة (ل.س)', _balance('WALLET'), Icons.account_balance_wallet_rounded)),
             const SizedBox(width: 10),
             Expanded(child: _balanceCard('النقاط', _balance('POINTS'), Icons.stars_rounded)),
             const SizedBox(width: 10),
@@ -223,13 +223,13 @@ class _HomeScreenState extends State<HomeScreen> {
         key: const ValueKey('rewards'),
         padding: const EdgeInsets.all(18),
         children: [
-          _sectionTitle('المكافآت والمحفظة', 'الأرصدة الداخلية وسجل الحركة'),
+          _sectionTitle('المكافآت والمحفظة', 'رصيد محفظة غير قابل للسحب وسجل الحركات'),
           const SizedBox(height: 12),
           _balanceCard('نقاط المكافآت', _balance('POINTS'), Icons.stars_rounded, wide: true),
           const SizedBox(height: 10),
           _balanceCard('توكنز المنصة', _balance('TOKENS'), Icons.token_rounded, wide: true),
           const SizedBox(height: 10),
-          _balanceCard('الرصيد الداخلي', _balance('WALLET'), Icons.account_balance_wallet_rounded, wide: true),
+          _balanceCard('رصيد المحفظة (ل.س)', _balance('WALLET'), Icons.account_balance_wallet_rounded, wide: true),
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
