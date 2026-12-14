@@ -25,6 +25,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   final _comment = TextEditingController();
   bool _loading = true;
   bool _busy = false;
+  bool _sendingComment = false;
+  Timer? _commentSyncTimer;
   String? _error;
   Map<String, dynamic> _room = {};
   List<Map<String, dynamic>> _comments = [];
@@ -36,10 +38,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     super.initState();
     _renderer.initialize();
     _refresh();
+    _commentSyncTimer = Timer.periodic(const Duration(seconds: 3), (_) => _syncCommentsQuietly());
   }
 
   @override
   void dispose() {
+    _commentSyncTimer?.cancel();
     _comment.dispose();
     _player.dispose();
     _signalTimer?.cancel();
@@ -215,16 +219,66 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
   Future<void> _sendComment() async {
     final text = _comment.text.trim();
-    if (text.isEmpty) return;
-    setState(() => _busy = true);
+    if (text.isEmpty || _sendingComment) return;
+    final localId = 'local-${DateTime.now().microsecondsSinceEpoch}';
+    final optimistic = <String, dynamic>{
+      'id': localId,
+      'local_id': localId,
+      'body': text,
+      'display_name': 'أنت',
+      'created_at': DateTime.now().toIso8601String(),
+      'pending': true,
+    };
+    setState(() {
+      _sendingComment = true;
+      _comments = [..._comments, optimistic];
+    });
+    _comment.clear();
     try {
-      await widget.auth.postLiveComment(text);
-      _comment.clear();
-      await _refresh();
+      final response = await widget.auth.postLiveComment(text);
+      final saved = response['comment'] is Map
+          ? Map<String, dynamic>.from(response['comment'] as Map)
+          : <String, dynamic>{};
+      if (!mounted) return;
+      setState(() {
+        final index = _comments.indexWhere((item) => item['local_id'] == localId);
+        if (index >= 0) {
+          _comments[index] = {
+            ..._comments[index],
+            ...saved,
+            'display_name': 'أنت',
+            'pending': false,
+          };
+        }
+      });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      if (!mounted) return;
+      setState(() => _comments.removeWhere((item) => item['local_id'] == localId));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر إرسال التعليق: ${e.toString().replaceFirst('Exception: ', '')}')),
+      );
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _sendingComment = false);
+    }
+  }
+
+  Future<void> _syncCommentsQuietly() async {
+    if (!mounted || _loading) return;
+    try {
+      final data = await widget.auth.getLiveRoom();
+      if (!mounted) return;
+      final serverComments = _rows(data['comments']);
+      final pending = _comments.where((item) => item['pending'] == true).toList();
+      final knownIds = serverComments.map((item) => item['id']?.toString()).whereType<String>().toSet();
+      final optimistic = pending.where((item) => !knownIds.contains(item['id']?.toString()));
+      setState(() {
+        _comments = [...serverComments, ...optimistic];
+        if (data['room'] is Map) {
+          _room = Map<String, dynamic>.from(data['room'] as Map);
+        }
+      });
+    } catch (_) {
+      // Background synchronization must not interrupt room interaction.
     }
   }
 
@@ -278,95 +332,338 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     final allowComments = _room['allow_comments'] == true;
     final allowReactions = _room['allow_reactions'] == true;
     final allowGifts = _room['allow_gifts'] == true;
+    final theme = Theme.of(context);
+    const violet = Color(0xFF7548E8);
+    const deep = Color(0xFF17152F);
+    const gold = Color(0xFFFFB547);
     return Scaffold(
+      backgroundColor: theme.brightness == Brightness.dark
+          ? const Color(0xFF11101B) : const Color(0xFFF6F5FB),
       appBar: AppBar(
-        title: Text(_room['title']?.toString() ?? 'غرفة هلا وين'),
-        actions: [IconButton(onPressed: _loading || _busy ? null : _refresh, icon: const Icon(Icons.refresh_rounded))],
-      ),
-      body: _loading ? const Center(child: CircularProgressIndicator()) : ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Icon(live ? Icons.radio_button_checked : Icons.radio_button_off, color: live ? Colors.red : Colors.grey),
-              const SizedBox(width: 8),
-              Text(live ? 'الغرفة على الهواء' : 'الغرفة غير مباشرة', style: const TextStyle(fontWeight: FontWeight.w900)),
-            ]),
-            const SizedBox(height: 8),
-            Text(_room['description']?.toString() ?? ''),
-            const SizedBox(height: 12),
-            if (live && _room['admin_only_publish'] == true) FilledButton.icon(
-              onPressed: _rtcConnecting ? null : _rtcListening ? () => _stopWebRtcListen() : _startWebRtcListen,
-              icon: Icon(_rtcListening ? Icons.headset_off_rounded : Icons.headphones_rounded),
-              label: Text(_rtcConnecting ? 'جارٍ الاتصال...' : _rtcListening ? 'إيقاف الاستماع المباشر' : 'استمع إلى ميكروفون الإدارة مباشرة'),
-            ),
-            if (live && (_room['stream_url']?.toString().isNotEmpty ?? false)) OutlinedButton.icon(
-              onPressed: _toggleAudio,
-              icon: Icon(_player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
-              label: Text(_player.playing ? 'إيقاف رابط البث مؤقتاً' : 'استمع إلى رابط البث'),
-            ),
-            Offstage(
-              offstage: true,
-              child: SizedBox(width: 1, height: 1, child: RTCVideoView(_renderer)),
-            ),
-          ]))),
-          if (_error != null) Card(color: Theme.of(context).colorScheme.errorContainer, child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!))),
-          if (allowReactions) ...[
-            const SizedBox(height: 12),
-            const Text('التفاعلات', style: TextStyle(fontWeight: FontWeight.w900)),
-            Wrap(spacing: 8, children: [
-              _reaction('like','إعجاب'),
-              _reaction('heart','قلب'),
-              _reaction('laugh','ضحك'),
-              _reaction('clap','تصفيق'),
-              _reaction('wow','مذهل'),
-            ]),
-          ],
-          if (allowGifts) ...[
-            const SizedBox(height: 16),
-            const Text('الهدايا', style: TextStyle(fontWeight: FontWeight.w900)),
-            Wrap(spacing: 8, runSpacing: 8, children: _catalog.map((gift) => ActionChip(
-              avatar: const Icon(Icons.card_giftcard_rounded, size: 17),
-              label: Text('${gift['title']} • ${gift['token_cost']}'),
-              onPressed: _busy ? null : () => _sendGift(gift),
-            )).toList()),
-          ],
-          const SizedBox(height: 18),
-          const Text('دردشة الغرفة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-          if (allowComments) Row(children: [
-            Expanded(child: TextField(
-              controller: _comment,
-              maxLength: 500,
-              decoration: const InputDecoration(hintText: 'اكتب تعليقاً محترماً...', counterText: ''),
-            )),
-            IconButton(onPressed: _busy ? null : _sendComment, icon: const Icon(Icons.send_rounded, color: Color(0xFF21D4C2))),
-          ]) else const Text('التعليقات مغلقة من الإدارة حالياً.'),
-          if (_comments.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('لا توجد تعليقات بعد.')),
-          ..._comments.map((comment) => Card(
-            child: ListTile(
-              dense: true,
-              leading: const CircleAvatar(radius: 17, child: Icon(Icons.person_outline_rounded, size: 18)),
-              title: Text(comment['display_name']?.toString() ?? 'عضو'),
-              subtitle: Text(comment['body']?.toString() ?? ''),
-            ),
-          )),
-          if (_gifts.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            const Text('الهدايا الأخيرة', style: TextStyle(fontWeight: FontWeight.w900)),
-            ..._gifts.take(10).map((gift) => ListTile(
-              leading: const Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFB547)),
-              title: Text('${gift['display_name'] ?? 'عضو'} أرسل ${gift['gift_title'] ?? 'هدية'}'),
-              subtitle: Text('${gift['quantity']} • ${gift['total_tokens']} توكنز'),
-            )),
-          ],
+        title: const Text('HALAWIN LIVE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'تحديث',
+            onPressed: _loading ? null : _refresh,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
         ],
       ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                      colors: [Color(0xFF30245E), Color(0xFF17152F), Color(0xFF241B43)],
+                    ),
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(color: violet.withValues(alpha: .42)),
+                    boxShadow: [BoxShadow(color: violet.withValues(alpha: .16), blurRadius: 24, offset: const Offset(0, 10))],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: live ? const Color(0x33FF5252) : Colors.white12,
+                              borderRadius: BorderRadius.circular(30),
+                            ),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(Icons.circle, size: 8, color: live ? const Color(0xFFFF6262) : Colors.white54),
+                              const SizedBox(width: 6),
+                              Text(live ? 'مباشر الآن' : 'غير مباشرة',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                            ]),
+                          ),
+                          const Spacer(),
+                          const Icon(Icons.graphic_eq_rounded, color: Color(0xFF21D4C2), size: 25),
+                          const SizedBox(width: 6),
+                          const Text('HALAWIN', style: TextStyle(color: gold, fontWeight: FontWeight.w900)),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      Text(_room['title']?.toString() ?? 'غرفة هلا وين',
+                        style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 6),
+                      Text(_room['description']?.toString() ?? 'الغرفة الرسمية لمنصة هلا وين',
+                        style: const TextStyle(color: Colors.white70, height: 1.45)),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          Container(
+                            width: 58, height: 58,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: const LinearGradient(colors: [violet, Color(0xFF21D4C2)]),
+                              border: Border.all(color: Colors.white70, width: 2),
+                            ),
+                            child: const Icon(Icons.headset_mic_rounded, color: Colors.white, size: 28),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('إدارة HALAWIN', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                              SizedBox(height: 3),
+                              Text('المتحدث الرسمي', style: TextStyle(color: Colors.white60, fontSize: 12)),
+                            ],
+                          )),
+                          if (live && _room['admin_only_publish'] == true)
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: _rtcListening ? const Color(0xFFB83D55) : const Color(0xFF21BFAF),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+                              ),
+                              onPressed: _rtcConnecting ? null : _rtcListening ? () => _stopWebRtcListen() : _startWebRtcListen,
+                              icon: Icon(_rtcListening ? Icons.headset_off_rounded : Icons.headphones_rounded, size: 18),
+                              label: Text(_rtcConnecting ? 'اتصال...' : _rtcListening ? 'متصل' : 'استمع'),
+                            ),
+                        ],
+                      ),
+                      if (live && (_room['stream_url']?.toString().isNotEmpty ?? false)) ...[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white30)),
+                          onPressed: _toggleAudio,
+                          icon: Icon(_player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                          label: Text(_player.playing ? 'إيقاف الصوت مؤقتاً' : 'تشغيل البث الصوتي'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: theme.colorScheme.errorContainer, borderRadius: BorderRadius.circular(14)),
+                    child: Text(_error!, style: TextStyle(color: theme.colorScheme.onErrorContainer)),
+                  ),
+                ],
+                if (allowReactions) ...[
+                  const SizedBox(height: 20),
+                  const Text('تفاعل مع الغرفة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      _reaction('like', 'إعجاب'),
+                      _reaction('heart', 'قلب'),
+                      _reaction('laugh', 'ضحك'),
+                      _reaction('clap', 'تصفيق'),
+                      _reaction('wow', 'مذهل'),
+                    ],
+                  ),
+                ],
+                if (allowGifts) ...[
+                  const SizedBox(height: 20),
+                  Row(children: [
+                    const Expanded(child: Text('أرسل هدية', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17))),
+                    Text('${_catalog.length} هدايا', style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  ]),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 116,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _catalog.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      itemBuilder: (context, index) {
+                        final gift = _catalog[index];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: _busy ? null : () => _sendGift(gift),
+                          child: Container(
+                            width: 104,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surface,
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: gold.withValues(alpha: .35)),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 43, height: 43,
+                                  decoration: BoxDecoration(color: gold.withValues(alpha: .15), shape: BoxShape.circle),
+                                  child: Icon(_giftIcon(gift['icon_key']?.toString()), color: gold, size: 24),
+                                ),
+                                const SizedBox(height: 7),
+                                Text(gift['title']?.toString() ?? 'هدية', maxLines: 1, overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                const SizedBox(height: 2),
+                                Text('${gift['token_cost'] ?? '0'} توكنز', style: const TextStyle(color: gold, fontSize: 11, fontWeight: FontWeight.w700)),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                Row(children: [
+                  const Expanded(child: Text('دردشة الغرفة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18))),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    decoration: BoxDecoration(color: violet.withValues(alpha: .12), borderRadius: BorderRadius.circular(20)),
+                    child: Text('${_comments.length} تعليق', style: const TextStyle(color: violet, fontWeight: FontWeight.w800, fontSize: 11)),
+                  ),
+                ]),
+                const SizedBox(height: 8),
+                if (!allowComments)
+                  const Padding(padding: EdgeInsets.all(12), child: Text('التعليقات مغلقة من الإدارة حالياً.'))
+                else if (_comments.isEmpty)
+                  const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: Text('ابدأ المحادثة بكتابة أول تعليق.')))
+                else
+                  ..._comments.map((comment) {
+                    final pending = comment['pending'] == true;
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: .45)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CircleAvatar(
+                            radius: 17,
+                            backgroundColor: violet.withValues(alpha: .14),
+                            child: const Icon(Icons.person_rounded, color: violet, size: 18),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(comment['display_name']?.toString() ?? 'عضو',
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                              const SizedBox(height: 3),
+                              Text(comment['body']?.toString() ?? '', style: const TextStyle(height: 1.35)),
+                            ],
+                          )),
+                          if (pending)
+                            const Padding(padding: EdgeInsets.only(top: 3), child: Icon(Icons.schedule_rounded, size: 14, color: Colors.grey)),
+                        ],
+                      ),
+                    );
+                  }),
+                if (_gifts.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  const Text('آخر الهدايا', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                  const SizedBox(height: 8),
+                  ..._gifts.take(6).map((gift) => ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                    leading: CircleAvatar(
+                      backgroundColor: gold.withValues(alpha: .16),
+                      child: Icon(_giftIcon(gift['icon_key']?.toString()), color: gold),
+                    ),
+                    title: Text('${gift['display_name'] ?? 'عضو'} أرسل ${gift['gift_title'] ?? 'هدية'}'),
+                    subtitle: Text('${gift['quantity']} × ${gift['total_tokens']} توكنز'),
+                  )),
+                ],
+                const SizedBox(height: 16),
+                Offstage(offstage: true, child: SizedBox(width: 1, height: 1, child: RTCVideoView(_renderer))),
+              ],
+            ),
+      bottomNavigationBar: allowComments && !_loading
+          ? SafeArea(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: .5))),
+                ),
+                child: Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _comment,
+                      maxLength: 500,
+                      minLines: 1,
+                      maxLines: 3,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _sendComment(),
+                      decoration: InputDecoration(
+                        hintText: 'اكتب تعليقك...',
+                        counterText: '',
+                        filled: true,
+                        fillColor: theme.colorScheme.surfaceContainerHighest.withValues(alpha: .55),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Material(
+                    color: violet,
+                    shape: const CircleBorder(),
+                    child: IconButton(
+                      tooltip: 'إرسال',
+                      onPressed: _sendingComment ? null : _sendComment,
+                      icon: Icon(_sendingComment ? Icons.check_rounded : Icons.send_rounded, color: Colors.white),
+                    ),
+                  ),
+                ]),
+              ),
+            )
+          : null,
     );
   }
 
-  Widget _reaction(String code, String label) => ActionChip(
-    avatar: const Icon(Icons.favorite_border_rounded, size: 17),
-    label: Text(label),
-    onPressed: () => _react(code),
-  );
+  IconData _giftIcon(String? key) {
+    switch ((key ?? '').toLowerCase()) {
+      case 'rose':
+      case 'flower': return Icons.local_florist_rounded;
+      case 'heart': return Icons.favorite_rounded;
+      case 'crown': return Icons.workspace_premium_rounded;
+      case 'diamond': return Icons.diamond_rounded;
+      case 'car': return Icons.directions_car_filled_rounded;
+      case 'rocket': return Icons.rocket_launch_rounded;
+      case 'trophy': return Icons.emoji_events_rounded;
+      case 'star': return Icons.star_rounded;
+      case 'cake': return Icons.cake_rounded;
+      case 'coffee': return Icons.coffee_rounded;
+      default: return Icons.card_giftcard_rounded;
+    }
+  }
+
+  Widget _reaction(String code, String label) {
+    final icon = switch (code) {
+      'like' => Icons.thumb_up_alt_rounded,
+      'heart' => Icons.favorite_rounded,
+      'laugh' => Icons.sentiment_very_satisfied_rounded,
+      'clap' => Icons.waving_hand_rounded,
+      _ => Icons.auto_awesome_rounded,
+    };
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(end: 5),
+        child: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          onPressed: () => _react(code),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 18),
+            const SizedBox(height: 3),
+            Text(label, style: const TextStyle(fontSize: 10)),
+          ]),
+        ),
+      ),
+    );
+  }
 }
