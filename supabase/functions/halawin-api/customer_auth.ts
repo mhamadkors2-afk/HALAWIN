@@ -2426,9 +2426,9 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if(!room.rows[0])return c.json({error:'room_not_found'},404);
     if (room.rows[0].status !== 'live') {
       const catalog = await pool.query('SELECT code,title,icon_key,token_cost::text FROM public.gift_catalog WHERE is_active=true ORDER BY sort_order,title');
-      return c.json({room:room.rows[0],comments:[],gifts:[],catalog:catalog.rows});
+      return c.json({room:room.rows[0],comments:[],gifts:[],reactions:[],catalog:catalog.rows});
     }
-    const [comments,gifts,catalog]=await Promise.all([
+    const [comments,gifts,reactions,catalog]=await Promise.all([
       pool.query(
         `SELECT c.id,c.body,c.created_at,p.display_name,p.public_id,
                 sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
@@ -2457,9 +2457,16 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
          WHERE g.room_id=$1::uuid AND g.created_at >= $2::timestamptz
          ORDER BY g.created_at DESC LIMIT 30`,[room.rows[0].id,room.rows[0].started_at],
       ),
+      pool.query(
+        `SELECT r.id,r.reaction_code,r.created_at,p.display_name,p.public_id
+         FROM public.live_room_reactions r
+         LEFT JOIN public.user_profiles p ON p.user_id=r.user_id
+         WHERE r.room_id=$1::uuid AND r.created_at >= $2::timestamptz
+         ORDER BY r.created_at DESC LIMIT 40`,[room.rows[0].id,room.rows[0].started_at],
+      ),
       pool.query('SELECT code,title,icon_key,token_cost::text FROM public.gift_catalog WHERE is_active=true ORDER BY sort_order,title'),
     ]);
-    return c.json({room:room.rows[0],comments:comments.rows.reverse(),gifts:gifts.rows,catalog:catalog.rows});
+    return c.json({room:room.rows[0],comments:comments.rows.reverse(),gifts:gifts.rows,reactions:reactions.rows,catalog:catalog.rows});
   });
 
   routes.post('/api/v1/live-room/comments', async (c) => {
