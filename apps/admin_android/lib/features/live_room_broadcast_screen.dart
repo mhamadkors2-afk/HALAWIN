@@ -25,6 +25,8 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   List<Map<String, dynamic>> _liveComments = [];
   List<Map<String, dynamic>> _liveGifts = [];
   List<Map<String, dynamic>> _liveReactions = [];
+  String? _activityCursor;
+  bool _refreshingActivity = false;
   final Map<String, RTCPeerConnection> _peers = {};
   int _cursor = 0;
   bool _broadcasting = false;
@@ -76,7 +78,8 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
         throw Exception('لم يتم الحصول على مسار صوتي من الميكروفون.');
       }
       if (!mounted) return;
-      setState(() => _broadcasting = true);
+      _activityCursor = null;
+      setState(() { _broadcasting = true; _liveComments = []; _liveGifts = []; _liveReactions = []; });
       await _refreshLiveActivity();
       _activityTimer = Timer.periodic(const Duration(seconds: 2), (_) => _refreshLiveActivity());
       _pollTimer = Timer.periodic(const Duration(milliseconds: 900), (_) => _pollSignals());
@@ -89,25 +92,74 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     }
   }
 
+  List<Map<String, dynamic>> _mergeActivityRows(
+    List<Map<String, dynamic>> current,
+    List<Map<String, dynamic>> incoming,
+  ) {
+    final merged = <String, Map<String, dynamic>>{};
+    for (final row in [...current, ...incoming]) {
+      final id = row['id']?.toString();
+      final key = (id != null && id.isNotEmpty)
+          ? id
+          : '${row['created_at']}_${row['body'] ?? row['reaction_code'] ?? row['gift_title'] ?? ''}';
+      merged[key] = row;
+    }
+    final rows = merged.values.toList();
+    rows.sort((a, b) {
+      final aTime = DateTime.tryParse(a['created_at']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bTime = DateTime.tryParse(b['created_at']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return bTime.compareTo(aTime);
+    });
+    return rows;
+  }
+
+  List<Map<String, dynamic>> _combinedActivity() {
+    final rows = <Map<String, dynamic>>[
+      ..._liveComments.map((row) => {...row, '_activityType': 'comment'}),
+      ..._liveGifts.map((row) => {...row, '_activityType': 'gift'}),
+      ..._liveReactions.map((row) => {...row, '_activityType': 'reaction'}),
+    ];
+    rows.sort((a, b) {
+      final aTime = DateTime.tryParse(a['created_at']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bTime = DateTime.tryParse(b['created_at']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return bTime.compareTo(aTime);
+    });
+    return rows;
+  }
+
   Future<void> _refreshLiveActivity() async {
-    if (!_broadcasting) return;
+    if (!_broadcasting || _refreshingActivity) return;
+    _refreshingActivity = true;
     try {
-      final data = await widget.auth.getLiveRoomActivity();
+      final data = await widget.auth.getLiveRoomActivity(after: _activityCursor);
       if (!mounted) return;
       if (data['roomLive'] == false) {
         _activityTimer?.cancel();
         _activityTimer = null;
+        _activityCursor = null;
         setState(() { _liveComments = []; _liveGifts = []; _liveReactions = []; });
         await _stopBroadcast(notify: false);
         return;
       }
+      final comments = _rows(data['comments']);
+      final gifts = _rows(data['gifts']);
+      final reactions = _rows(data['reactions']);
       setState(() {
-        _liveComments = _rows(data['comments']);
-        _liveGifts = _rows(data['gifts']);
-        _liveReactions = _rows(data['reactions']);
+        if (_activityCursor == null) {
+          _liveComments = _mergeActivityRows([], comments);
+          _liveGifts = _mergeActivityRows([], gifts);
+          _liveReactions = _mergeActivityRows([], reactions);
+        } else {
+          _liveComments = _mergeActivityRows(_liveComments, comments);
+          _liveGifts = _mergeActivityRows(_liveGifts, gifts);
+          _liveReactions = _mergeActivityRows(_liveReactions, reactions);
+        }
+        _activityCursor = data['nextCursor']?.toString() ?? _activityCursor;
       });
     } catch (_) {
       // Activity polling is best-effort and must not interrupt the microphone stream.
+    } finally {
+      _refreshingActivity = false;
     }
   }
 
@@ -242,6 +294,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     await _releaseMedia();
     if (mounted) setState(() {
       _broadcasting = false;
+      _activityCursor = null;
       _liveComments = [];
       _liveGifts = [];
       _liveReactions = [];
@@ -436,7 +489,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
                 boxShadow: [BoxShadow(color: violet.withValues(alpha: .08), blurRadius: 18, offset: const Offset(0, 7))],
               ),
               child: DefaultTabController(
-                length: 3,
+                length: 4,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -456,6 +509,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
                       unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
                       indicatorColor: teal,
                       tabs: [
+                        Tab(text: 'الكل ${_liveComments.length + _liveGifts.length + _liveReactions.length}'),
                         Tab(text: 'التعليقات ${_liveComments.length}'),
                         Tab(text: 'الهدايا ${_liveGifts.length}'),
                         Tab(text: 'التفاعلات ${_liveReactions.length}'),
@@ -464,6 +518,33 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
                     SizedBox(
                       height: 265,
                       child: TabBarView(children: [
+                        _activityList(_combinedActivity(), (row) {
+                          final type = row['_activityType']?.toString();
+                          if (type == 'comment') {
+                            return ListTile(
+                              dense: true,
+                              leading: const CircleAvatar(radius: 16, child: Icon(Icons.person_outline_rounded, size: 17)),
+                              title: Text(row['display_name']?.toString() ?? 'عضو', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                              subtitle: Text(row['body']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
+                              trailing: const Icon(Icons.chat_bubble_outline_rounded, size: 16, color: violet),
+                            );
+                          }
+                          if (type == 'gift') {
+                            return ListTile(
+                              dense: true,
+                              leading: const CircleAvatar(radius: 16, backgroundColor: Color(0x22FFB547), child: Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFB547), size: 17)),
+                              title: Text('${row['display_name'] ?? 'عضو'} أرسل ${row['gift_title'] ?? 'هدية'}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                              subtitle: Text('${row['quantity'] ?? 1} × ${row['total_tokens'] ?? 0} توكنز'),
+                            );
+                          }
+                          return ListTile(
+                            dense: true,
+                            leading: CircleAvatar(radius: 16, backgroundColor: teal.withValues(alpha: .14), child: Icon(_reactionIcon(row['reaction_code']?.toString()), color: teal, size: 17)),
+                            title: Text(row['display_name']?.toString() ?? 'عضو', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                            subtitle: Text(_reactionLabel(row['reaction_code']?.toString())),
+                            trailing: const Icon(Icons.bolt_rounded, size: 16, color: teal),
+                          );
+                        }, 'لا يوجد نشاط في هذه الجلسة.'),
                         _activityList(_liveComments, (row) => ListTile(
                           dense: true,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 4),
