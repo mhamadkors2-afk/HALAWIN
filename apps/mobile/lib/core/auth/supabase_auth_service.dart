@@ -319,9 +319,11 @@ class SupabaseAuthService {
     }, options: _authOptions);
   }
 
-  Future<void> postLiveComment(String body) async {
+  Future<Map<String, dynamic>> postLiveComment(String body) async {
     await initialize();
-    await _apiDio!.post('/api/v1/live-room/comments', data: {'body': body}, options: _authOptions);
+    final response = await _apiDio!.post('/api/v1/live-room/comments',
+      data: {'body': body}, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
   }
 
   Future<void> sendLiveReaction(String reactionCode) async {
