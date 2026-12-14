@@ -1042,6 +1042,21 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     return c.json({config:config.rows[0]??null,inventory:inventory.rows,claimsSummary:claims.rows,segments});
   });
 
+  routes.get('/api/v1/admin/wheel/versions',async(c)=>{
+    if(!pool)return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'wheel.read'))return c.json({error:'forbidden'},403);
+    const result=await pool.query(
+      `SELECT v.id,v.version_number,v.status,v.notes,v.created_at,v.activated_at,
+              COALESCE(SUM(s.probability_bps) FILTER(WHERE s.is_active),0)::int AS total_probability_bps,
+              COUNT(s.id) FILTER(WHERE s.is_active)::int AS active_segments
+       FROM public.wheel_probability_versions v LEFT JOIN public.wheel_segments s ON s.version_id=v.id
+       GROUP BY v.id ORDER BY v.version_number DESC LIMIT 50`,
+    );
+    return c.json({versions:result.rows});
+  });
+
   routes.post('/api/v1/admin/wheel/inventory',async(c)=>{
     if(!pool)return c.json({error:'service_not_configured'},503);
     const actor=await adminId(c,jwks,issuer);
