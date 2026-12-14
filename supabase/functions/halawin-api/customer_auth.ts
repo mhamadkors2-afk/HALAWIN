@@ -565,7 +565,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
         discount_percent=$12,updated_by=$13::uuid,updated_at=now()
        WHERE id=$1::uuid RETURNING *`,
       [c.req.param('id'),body.title.trim(),typeof body.description==='string'?body.description:null,
-       days,String(price),spins,JSON.stringify(benefits),body.isActive,actor],
+       days,String(price),spins,JSON.stringify(benefits),body.isActive,badgeKey,badgeColor,commentStyle,discountPercent,actor],
     );
     if(result.rowCount!==1)return c.json({error:'subscription_plan_not_found'},404);
     await pool.query(
