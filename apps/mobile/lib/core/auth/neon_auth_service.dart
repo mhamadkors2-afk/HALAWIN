@@ -266,11 +266,12 @@ class NeonAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
-  Future<Map<String, dynamic>> sendLiveGift({required String giftCode, required int quantity}) async {
+  Future<Map<String, dynamic>> sendLiveGift({required String giftCode, required int quantity, required String idempotencyKey}) async {
     await initialize();
     final response = await _apiDio!.post('/api/v1/live-room/gifts', data: {
       'giftCode': giftCode,
       'quantity': quantity,
+      'idempotencyKey': idempotencyKey,
     }, options: _authOptions);
     return Map<String, dynamic>.from(response.data as Map);
   }
