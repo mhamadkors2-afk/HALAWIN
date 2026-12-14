@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/admin_auth_service.dart';
 import 'topups_screen.dart';
 import 'radio_room_admin_screen.dart';
+import 'admin_economy_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key, required this.auth, required this.onSignOut});
@@ -130,11 +131,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TopupsScreen(auth: widget.auth)))
                       : item.$1 == 'الراديو والغرفة'
                           ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RadioRoomAdminScreen(auth: widget.auth)))
-                          : null,
+                          : item.$1 == 'الإحالات والاشتراكات' || item.$1 == 'عجلة الجوائز'
+                              ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AdminEconomyScreen(auth: widget.auth)))
+                              : null,
                   leading: Icon(item.$2, color: Theme.of(context).colorScheme.primary),
                   title: Text(item.$1, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(item.$3),
-                  trailing: Icon(item.$1 == 'الشحن والتوكنز' || item.$1 == 'الراديو والغرفة' ? Icons.chevron_left_rounded : Icons.lock_outline, size: 19),
+                  trailing: Icon(item.$1 == 'الشحن والتوكنز' || item.$1 == 'الراديو والغرفة' || item.$1 == 'الإحالات والاشتراكات' || item.$1 == 'عجلة الجوائز' ? Icons.chevron_left_rounded : Icons.lock_outline, size: 19),
                 ),
               )),
             ],
