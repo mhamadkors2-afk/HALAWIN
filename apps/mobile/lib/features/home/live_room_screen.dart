@@ -530,6 +530,14 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   ..._comments.map((comment) {
                     final pending = comment['pending'] == true;
                     final memberTitle = comment['membership_title']?.toString();
+                    final badgeKey = comment['membership_badge_key']?.toString() ?? 'member';
+                    final badgeIcon = switch (badgeKey) {
+                      'pro' => Icons.verified_rounded,
+                      'plus' => Icons.workspace_premium_rounded,
+                      'vip' => Icons.stars_rounded,
+                      'royal' => Icons.diamond_rounded,
+                      _ => Icons.workspace_premium_rounded,
+                    };
                     final rawBadgeColor = comment['membership_badge_color']?.toString() ?? '#7548E8';
                     final badgeColor = Color(int.tryParse(rawBadgeColor.replaceFirst('#', 'FF'), radix: 16) ?? 0xFF7548E8);
                     final styleKey = comment['membership_comment_style']?.toString() ?? 'standard';
@@ -574,7 +582,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                       borderRadius: BorderRadius.circular(20),
                                       border: Border.all(color: badgeColor.withValues(alpha: .55))),
                                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                      Icon(Icons.workspace_premium_rounded, size: 11, color: badgeColor),
+                                      Icon(badgeIcon, size: 11, color: badgeColor),
                                       const SizedBox(width: 3),
                                       Text(memberTitle, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: badgeColor)),
                                     ]),
