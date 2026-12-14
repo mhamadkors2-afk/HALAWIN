@@ -56,7 +56,7 @@ app.get('/health/database', async (c) => {
 app.get('/api/v1/public/overview', async (c) => {
   if (!pool) return c.json({ error: 'service_not_configured' }, 503);
   try {
-    const [room, radio, contests, quizzes, tasks, gifts] = await Promise.all([
+    const [room, radio, radioPrograms, contests, quizzes, tasks, gifts] = await Promise.all([
       pool.query(
         `SELECT code, title, description, status, admin_only_publish, stream_url,
                 allow_comments, allow_reactions, allow_gifts, scheduled_at
@@ -64,8 +64,16 @@ app.get('/api/v1/public/overview', async (c) => {
       ),
       pool.query(
         `SELECT code, title, description, stream_url, is_active, sort_order
-         FROM public.radio_channels WHERE is_active = true
+         FROM public.radio_channels WHERE is_active = true AND stream_url IS NOT NULL
          ORDER BY sort_order, title`,
+      ),
+      pool.query(
+        `SELECT p.id,p.title,p.host_name,p.description,p.starts_at,p.ends_at,ch.title AS channel_title
+         FROM public.radio_programs p
+         JOIN public.radio_channels ch ON ch.id=p.channel_id
+         WHERE p.is_published=true AND ch.is_active=true
+           AND p.ends_at > now() - interval '6 hours'
+         ORDER BY p.starts_at LIMIT 50`,
       ),
       pool.query(
         `SELECT id, title, description, status, starts_at, ends_at
@@ -92,6 +100,7 @@ app.get('/api/v1/public/overview', async (c) => {
     return c.json({
       room: room.rows[0] ?? null,
       radio: radio.rows,
+      radioPrograms: radioPrograms.rows,
       contests: contests.rows,
       quizzes: quizzes.rows,
       tasks: tasks.rows,
