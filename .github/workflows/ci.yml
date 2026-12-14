@@ -1,4 +1,4 @@
-name: HALAWIN CI
+name: HALAWIN CI # User and Admin Android release pipeline
 
 on:
   push:
