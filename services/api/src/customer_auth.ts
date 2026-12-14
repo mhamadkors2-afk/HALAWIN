@@ -2420,6 +2420,54 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
 
 
 
+
+  // Admin user directory and account status controls.
+  routes.get('/api/v1/admin/users', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'users.manage'))return c.json({error:'forbidden'},403);
+    const q=(c.req.query('q')??'').trim().slice(0,100);
+    const status=c.req.query('status')??null;
+    const result=await pool.query(
+      `SELECT u.id,u.phone_e164,u.status,u.profile_completed,u.created_at,
+          p.username,p.display_name,p.first_name,p.last_name,
+          COALESCE((SELECT b.balance::text FROM public.ledger_account_balances b
+                    WHERE b.owner_user_id=u.id AND b.unit_code='TOKENS' LIMIT 1),'0') AS token_balance,
+          COALESCE((SELECT b.balance::text FROM public.ledger_account_balances b
+                    WHERE b.owner_user_id=u.id AND b.unit_code='POINTS' LIMIT 1),'0') AS points_balance
+       FROM public.app_users u LEFT JOIN public.user_profiles p ON p.user_id=u.id
+       WHERE ($1='' OR u.phone_e164 ILIKE '%'||$1||'%' OR COALESCE(p.display_name,'') ILIKE '%'||$1||'%' OR COALESCE(p.username,'') ILIKE '%'||$1||'%')
+         AND ($2::text IS NULL OR u.status=$2)
+       ORDER BY u.created_at DESC LIMIT 100`,
+      [q,status],
+    );
+    return c.json({users:result.rows});
+  });
+
+  routes.post('/api/v1/admin/users/:id/status', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'users.manage'))return c.json({error:'forbidden'},403);
+    if(!/^[0-9a-f-]{36}$/i.test(c.req.param('id')))return c.json({error:'validation_error'},400);
+    const body=await c.req.json().catch(()=>null) as any;
+    const status=String(body?.status??'');
+    const reason=typeof body?.reason==='string'?body.reason.trim():'';
+    if(!['active','restricted','suspended','closed'].includes(status)||reason.length<3||reason.length>500)return c.json({error:'validation_error'},400);
+    const result=await pool.query(
+      'UPDATE public.app_users SET status=$2,updated_at=now() WHERE id=$1::uuid RETURNING id,status',
+      [c.req.param('id'),status],
+    );
+    if(!result.rowCount)return c.json({error:'user_not_found'},404);
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'users.status_changed','app_user',$2,$3::jsonb)`,
+      [actor,c.req.param('id'),JSON.stringify({status,reason})],
+    );
+    return c.json({user:result.rows[0]});
+  });
+
   // Admin content studio for contests, quizzes, tasks and gifts.
   routes.get('/api/v1/admin/activities', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
