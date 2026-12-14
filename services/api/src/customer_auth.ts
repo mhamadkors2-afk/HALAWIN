@@ -1981,10 +1981,15 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     const actor=await adminId(c,jwks,issuer);
     if(!actor)return c.json({error:'unauthorized'},401);
     if(!await can(pool,actor,'rooms.manage'))return c.json({error:'forbidden'},403);
-    const after=Number(c.req.query('afterId')??0);
-    if(!Number.isSafeInteger(after)||after<0)return c.json({error:'validation_error'},400);
+    const afterRaw=c.req.query('afterId');
     const room=await pool.query("SELECT id FROM public.live_rooms WHERE code='main'");
-    if(!room.rows[0])return c.json({signals:[]});
+    if(!room.rows[0])return c.json({signals:[],cursor:0});
+    if(afterRaw===undefined){
+      const cursor=await pool.query('SELECT COALESCE(max(id),0)::text AS cursor FROM public.live_room_signals WHERE room_id=$1::uuid',[room.rows[0].id]);
+      return c.json({signals:[],cursor:Number(cursor.rows[0]?.cursor??0)});
+    }
+    const after=Number(afterRaw);
+    if(!Number.isSafeInteger(after)||after<0)return c.json({error:'validation_error'},400);
     const result=await pool.query(
       `SELECT id,sender_id,sender_role,target_id,event_type,payload,created_at
        FROM public.live_room_signals
@@ -2022,10 +2027,15 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     const userId=await verifyCustomer(c,pool);
     if(!userId)return c.json({error:'unauthorized'},401);
-    const after=Number(c.req.query('afterId')??0);
-    if(!Number.isSafeInteger(after)||after<0)return c.json({error:'validation_error'},400);
+    const afterRaw=c.req.query('afterId');
     const room=await pool.query("SELECT id,status FROM public.live_rooms WHERE code='main'");
-    if(!room.rows[0]||room.rows[0].status!=='live')return c.json({signals:[],roomLive:false});
+    if(!room.rows[0]||room.rows[0].status!=='live')return c.json({signals:[],roomLive:false,cursor:0});
+    if(afterRaw===undefined){
+      const cursor=await pool.query('SELECT COALESCE(max(id),0)::text AS cursor FROM public.live_room_signals WHERE room_id=$1::uuid',[room.rows[0].id]);
+      return c.json({signals:[],roomLive:true,cursor:Number(cursor.rows[0]?.cursor??0)});
+    }
+    const after=Number(afterRaw);
+    if(!Number.isSafeInteger(after)||after<0)return c.json({error:'validation_error'},400);
     const result=await pool.query(
       `SELECT id,sender_id,sender_role,target_id,event_type,payload,created_at
        FROM public.live_room_signals
