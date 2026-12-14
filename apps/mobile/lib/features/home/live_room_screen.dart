@@ -31,7 +31,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   Map<String, dynamic> _room = {};
   List<Map<String, dynamic>> _comments = [];
   List<Map<String, dynamic>> _gifts = [];
-  List<Map<String, dynamic>> _catalog = [];
+  List<Map<String, dynamic>> _catalog = [];\n  final GlobalKey _commentsKey = GlobalKey();\n  final GlobalKey _giftsKey = GlobalKey();
 
   @override
   void initState() {
@@ -302,6 +302,33 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
   }
 
+  Future<void> _scrollTo(GlobalKey key) async {
+    final target = key.currentContext;
+    if (target == null) return;
+    await Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic, alignment: .08);
+  }
+
+  Widget _roomShortcut(IconData icon, String label, VoidCallback onTap) => Expanded(
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 5),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFF7548E8).withValues(alpha: .16)),
+          boxShadow: [BoxShadow(color: const Color(0xFF7548E8).withValues(alpha: .05), blurRadius: 10, offset: const Offset(0, 3))],
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, color: const Color(0xFF7548E8), size: 22),
+          const SizedBox(height: 5),
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+        ]),
+      ),
+    ),
+  );
+
   Future<void> _openStickerPicker() async {
     if (_room['status'] != 'live') return;
     await showModalBottomSheet<void>(
@@ -558,31 +585,20 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                Row(children: [
+                  _roomShortcut(Icons.forum_rounded, 'التعليقات', () => _scrollTo(_commentsKey)),
+                  const SizedBox(width: 8),
+                  _roomShortcut(Icons.card_giftcard_rounded, 'الهدايا', () => _scrollTo(_giftsKey)),
+                  const SizedBox(width: 8),
+                  _roomShortcut(Icons.add_reaction_outlined, 'ملصق تفاعلي', _openStickerPicker),
+                ]),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(color: theme.colorScheme.errorContainer, borderRadius: BorderRadius.circular(14)),
                     child: Text(_error!, style: TextStyle(color: theme.colorScheme.onErrorContainer)),
-                  ),
-                ],
-                if (allowReactions) ...[
-                  const SizedBox(height: 20),
-                  const Text('تفاعل مع الغرفة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton.icon(
-                      onPressed: live ? _openStickerPicker : null,
-                      icon: const Icon(Icons.add_reaction_outlined),
-                      label: const Text('إرفاق ملصق تفاعلي'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: violet,
-                        side: BorderSide(color: violet.withValues(alpha: .35)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      ),
-                    ),
                   ),
                 ],
                 if (allowGifts) ...[
@@ -675,15 +691,15 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       decoration: BoxDecoration(
-                        gradient: isPremium && styleKey != 'standard'
-                            ? LinearGradient(colors: [badgeColor.withValues(alpha: .12), theme.colorScheme.surface])
+                        gradient: isPremium && (styleKey != 'standard' || frameKey != 'standard')
+                            ? LinearGradient(colors: [frameColor.withValues(alpha: .18), badgeColor.withValues(alpha: .07), theme.colorScheme.surface])
                             : null,
-                        color: isPremium && styleKey != 'standard' ? null : theme.colorScheme.surface,
+                        color: isPremium && (styleKey != 'standard' || frameKey != 'standard') ? null : theme.colorScheme.surface,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: isPremium ? badgeColor.withValues(alpha: .72) : theme.colorScheme.outlineVariant.withValues(alpha: .45),
-                          width: isPremium ? 1.3 : 1),
-                        boxShadow: isPremium && styleKey == 'premium_glow'
-                            ? [BoxShadow(color: badgeColor.withValues(alpha: .20), blurRadius: 18, spreadRadius: 1)]
+                        border: Border.all(color: isPremium ? frameColor.withValues(alpha: .82) : theme.colorScheme.outlineVariant.withValues(alpha: .45),
+                          width: isPremium ? 1.6 : 1),
+                        boxShadow: isPremium && (styleKey == 'premium_glow' || frameKey != 'standard')
+                            ? [BoxShadow(color: frameColor.withValues(alpha: .22), blurRadius: 18, spreadRadius: 1)]
                             : null,
                       ),
                       child: Row(
@@ -789,7 +805,13 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  if (allowReactions)
+                    IconButton(
+                      tooltip: 'إرفاق ملصق تفاعلي',
+                      onPressed: live ? _openStickerPicker : null,
+                      icon: const Icon(Icons.add_reaction_outlined, color: violet, size: 25),
+                    ),
+                  const SizedBox(width: 4),
                   Material(
                     color: violet,
                     shape: const CircleBorder(),
