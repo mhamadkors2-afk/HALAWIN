@@ -105,7 +105,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 childAspectRatio: 1.65,
                 children: [
                   _metric('المستخدمون', _findValue(['users','totalUsers','total_users']), Icons.people_alt_outlined),
-                  _metric('المستخدمون النشطون', _findValue(['activeUsers','active_users']), Icons.person_check_alt_1),
+                  _metric('المستخدمون النشطون', _findValue(['activeUsers','active_users']), Icons.people_outline),
                   _metric('طلبات معلّقة', _findValue(['pendingTopups','pending_topups']), Icons.pending_actions),
                   _metric('حركة الدفتر', _findValue(['ledgerTransactions','ledger_transactions']), Icons.receipt_long),
                 ],
