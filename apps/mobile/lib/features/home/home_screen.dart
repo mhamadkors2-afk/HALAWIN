@@ -250,6 +250,9 @@ class _HomeScreenState extends State<HomeScreen> {
       final economyData = results[1] as Map<String, dynamic>;
       final history = results[2] as List<Map<String, dynamic>>;
       final overview = results[3] as Map<String, dynamic>;
+      if (overview['radioEnabled'] == false) {
+        await RadioPlaybackService.instance.stop();
+      }
       final user = userData['user'];
       final rows = economyData['balances'];
       final balances = <String, String>{};
@@ -362,6 +365,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openAudioHub() async {
     if (widget.authService == null) return;
+    if (_overview['radioEnabled'] == false) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الراديو متوقف حالياً من الإدارة.')));
+      return;
+    }
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => AudioHubScreen(auth: widget.authService!),
     ));
@@ -464,6 +471,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _radioMiniControl() {
+    if (_overview['radioEnabled'] == false) return const SizedBox.shrink();
     final radio = RadioPlaybackService.instance;
     return ValueListenableBuilder<bool>(
       valueListenable: radio.isPlaying,
