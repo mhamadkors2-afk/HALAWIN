@@ -32,6 +32,12 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
   final _planDuration = TextEditingController(text: '30');
   final _planPrice = TextEditingController(text: '0');
   final _planSpins = TextEditingController(text: '0');
+  final _planBadgeKey = TextEditingController(text: 'member');
+  final _planBadgeColor = TextEditingController(text: '#7548E8');
+  final _planDiscount = TextEditingController(text: '0');
+  final _planBenefits = TextEditingController();
+  String _planCommentStyle = 'highlight';
+  String? _editingPlanId;
   bool _planActive = false;
 
   final _wheelCost = TextEditingController(text: '0');
@@ -57,6 +63,10 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
     _planDuration.dispose();
     _planPrice.dispose();
     _planSpins.dispose();
+    _planBadgeKey.dispose();
+    _planBadgeColor.dispose();
+    _planDiscount.dispose();
+    _planBenefits.dispose();
     _wheelCost.dispose();
     _dailySpins.dispose();
     super.dispose();
@@ -141,21 +151,50 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
     setState(() => _busy = true);
     try {
       await widget.auth.saveSubscriptionPlan(
+        id: _editingPlanId,
         code: _planCode.text.trim().toLowerCase(),
         title: _planTitle.text.trim(),
         description: '',
         durationDays: int.tryParse(_planDuration.text) ?? 30,
         tokenPrice: int.tryParse(_planPrice.text) ?? 0,
         freeSpins: int.tryParse(_planSpins.text) ?? 0,
-        benefits: const [],
+        benefits: _planBenefits.text.split('\\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(30).toList(),
         isActive: _planActive,
+        badgeKey: _planBadgeKey.text.trim().isEmpty ? 'member' : _planBadgeKey.text.trim(),
+        badgeColor: _planBadgeColor.text.trim(),
+        commentStyle: _planCommentStyle,
+        discountPercent: int.tryParse(_planDiscount.text) ?? 0,
       );
+      _editingPlanId = null;
       _planCode.clear();
       _planTitle.clear();
+      _planBadgeKey.text = 'member';
+      _planBadgeColor.text = '#7548E8';
+      _planDiscount.text = '0';
+      _planBenefits.clear();
+      _planCommentStyle = 'highlight';
       await _refresh();
       if (mounted) _message('تم إنشاء باقة الاشتراك.');
     } catch (e) { if (mounted) setState(() => _error = e.toString()); }
     finally { if (mounted) setState(() => _busy = false); }
+  }
+
+  void _editPlan(Map<String, dynamic> plan) {
+    setState(() {
+      _editingPlanId = plan['id']?.toString();
+      _planCode.text = plan['code']?.toString() ?? '';
+      _planTitle.text = plan['title']?.toString() ?? '';
+      _planDuration.text = plan['duration_days']?.toString() ?? '30';
+      _planPrice.text = plan['token_price']?.toString() ?? '0';
+      _planSpins.text = plan['free_spins']?.toString() ?? '0';
+      _planBadgeKey.text = plan['badge_key']?.toString() ?? 'member';
+      _planBadgeColor.text = plan['badge_color']?.toString() ?? '#7548E8';
+      _planDiscount.text = plan['discount_percent']?.toString() ?? '0';
+      final benefits = plan['benefits'];
+      _planBenefits.text = benefits is List ? benefits.map((e) => e.toString()).join('\\n') : '';
+      _planCommentStyle = plan['comment_style']?.toString() ?? 'standard';
+      _planActive = plan['is_active'] == true;
+    });
   }
 
   Future<void> _saveWheel() async {
@@ -278,7 +317,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
 
   Widget _subscriptionsTab() => ListView(padding: const EdgeInsets.all(14), children: [
     Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Text('إنشاء باقة جديدة', style: TextStyle(fontWeight: FontWeight.w900)),
+      Text(_editingPlanId == null ? 'إنشاء باقة جديدة' : 'تعديل الباقة المحددة', style: const TextStyle(fontWeight: FontWeight.w900)),
       TextField(controller: _planCode, decoration: const InputDecoration(labelText: 'رمز الباقة')),
       const SizedBox(height: 8),
       TextField(controller: _planTitle, decoration: const InputDecoration(labelText: 'اسم الباقة')),
@@ -286,8 +325,25 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
       _numberField(_planDuration, 'المدة بالأيام'),
       _numberField(_planPrice, 'السعر بالتوكنز'),
       _numberField(_planSpins, 'اللفات المجانية'),
+      TextField(controller: _planBadgeKey, decoration: const InputDecoration(labelText: 'مفتاح الشارة (مثلاً pro أو plus)')),
+      TextField(controller: _planBadgeColor, decoration: const InputDecoration(labelText: 'لون الشارة HEX')),
+      _numberField(_planDiscount, 'نسبة الخصم % (0 إلى 90)'),
+      DropdownButtonFormField<String>(
+        value: _planCommentStyle,
+        decoration: const InputDecoration(labelText: 'أسلوب التعليق'),
+        items: const [
+          DropdownMenuItem(value: 'standard', child: Text('عادي')),
+          DropdownMenuItem(value: 'highlight', child: Text('مميز')),
+          DropdownMenuItem(value: 'premium_glow', child: Text('توهج فاخر')),
+          DropdownMenuItem(value: 'royal', child: Text('ملكي')),
+        ],
+        onChanged: _busy ? null : (v) => setState(() => _planCommentStyle = v ?? 'standard'),
+      ),
+      TextField(controller: _planBenefits, minLines: 2, maxLines: 5,
+        decoration: const InputDecoration(labelText: 'المزايا (ميزة في كل سطر)')),
       SwitchListTile(contentPadding: EdgeInsets.zero, value: _planActive, onChanged: _busy ? null : (v) => setState(() => _planActive = v), title: const Text('نشر الباقة')),
-      FilledButton(onPressed: _busy ? null : _createPlan, child: const Text('إنشاء الباقة')),
+      FilledButton(onPressed: _busy ? null : _createPlan, child: Text(_editingPlanId == null ? 'إنشاء الباقة' : 'حفظ التعديلات')),
+      if (_editingPlanId != null) TextButton(onPressed: _busy ? null : () => setState(() { _editingPlanId = null; _planCode.clear(); _planTitle.clear(); }), child: const Text('إلغاء التعديل')),
     ]))),
     Text('الباقات الحالية • ${_plans.length}', style: Theme.of(context).textTheme.titleMedium),
     ..._plans.map((plan) => Card(child: ListTile(
