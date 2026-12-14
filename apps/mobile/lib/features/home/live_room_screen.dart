@@ -397,7 +397,70 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       const SizedBox(height: 6),
                       Text(_room['description']?.toString() ?? 'الغرفة الرسمية لمنصة هلا وين',
                         style: const TextStyle(color: Colors.white70, height: 1.45)),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 150,
+                        child: Center(
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Container(
+                                width: 146,
+                                height: 146,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [Color(0xFF8D70F5), Color(0xFF33245F), Color(0xFF21D4C2)],
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(color: violet.withValues(alpha: .42), blurRadius: 30, spreadRadius: 3),
+                                    BoxShadow(color: const Color(0xFF21D4C2).withValues(alpha: .18), blurRadius: 34, offset: const Offset(8, 12)),
+                                  ],
+                                  border: Border.all(color: Colors.white.withValues(alpha: .55), width: 1.4),
+                                ),
+                              ),
+                              Container(
+                                width: 116,
+                                height: 116,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: deep.withValues(alpha: .78),
+                                  border: Border.all(color: Colors.white.withValues(alpha: .24), width: 1.2),
+                                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .28), blurRadius: 18, offset: const Offset(0, 9))],
+                                ),
+                              ),
+                              Container(
+                                width: 78,
+                                height: 78,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [Color(0xFF9479FF), Color(0xFF4E35A1), Color(0xFF20183F)],
+                                  ),
+                                  border: Border.all(color: Colors.white.withValues(alpha: .7), width: 1.5),
+                                  boxShadow: [BoxShadow(color: violet.withValues(alpha: .55), blurRadius: 22, spreadRadius: 2)],
+                                ),
+                                child: const Icon(Icons.mic_rounded, color: Colors.white, size: 35),
+                              ),
+                              Positioned(
+                                left: 18,
+                                top: 44,
+                                child: Icon(Icons.graphic_eq_rounded, color: const Color(0xFF21D4C2).withValues(alpha: .95), size: 25),
+                              ),
+                              Positioned(
+                                right: 18,
+                                bottom: 42,
+                                child: Icon(Icons.graphic_eq_rounded, color: gold.withValues(alpha: .95), size: 23),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
                       Row(
                         children: [
                           Container(
