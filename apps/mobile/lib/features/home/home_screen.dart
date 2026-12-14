@@ -13,6 +13,8 @@ class HalawinPalette {
   static const Color gold = Color(0xFFFFB547);
   static const Color ivory = Color(0xFFF6F5FB);
   static const Color ink = Color(0xFF211D31);
+  static const Color teal = Color(0xFF21D4C2);
+  static const Color midnight = Color(0xFF17152F);
 }
 
 class HomeScreen extends StatefulWidget {
@@ -176,17 +178,29 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(width: 6),
         ],
       ),
-      body: RefreshIndicator(
-        color: HalawinPalette.plum,
-        onRefresh: _loadAccount,
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 220),
-          child: pages[_selectedIndex],
-        ),
+      body: Stack(
+        children: [
+          Positioned(
+            top: -90, right: -85,
+            child: _ambientOrb(230, HalawinPalette.plum.withValues(alpha: .075)),
+          ),
+          Positioned(
+            bottom: 80, left: -100,
+            child: _ambientOrb(220, HalawinPalette.teal.withValues(alpha: .075)),
+          ),
+          RefreshIndicator(
+            color: HalawinPalette.teal,
+            onRefresh: _loadAccount,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: pages[_selectedIndex],
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: Theme.of(context).colorScheme.surface,
-        indicatorColor: Theme.of(context).colorScheme.primary.withValues(alpha: .14),
+        indicatorColor: HalawinPalette.teal.withValues(alpha: .18),
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) => setState(() => _selectedIndex = index),
         destinations: const [
@@ -358,36 +372,72 @@ class _HomeScreenState extends State<HomeScreen> {
       );
 
   Widget _heroCard() => Container(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.all(23),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [HalawinPalette.plum, Color(0xFF30265D)],
+            colors: [Color(0xFF8259F1), HalawinPalette.plum, Color(0xFF211B48)],
             begin: Alignment.topRight,
             end: Alignment.bottomLeft,
           ),
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [BoxShadow(color: HalawinPalette.plum.withOpacity(.18), blurRadius: 18, offset: const Offset(0, 8))],
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: HalawinPalette.teal.withValues(alpha: .42), width: 1.1),
+          boxShadow: [
+            BoxShadow(color: HalawinPalette.plum.withValues(alpha: .28), blurRadius: 25, offset: const Offset(0, 12)),
+            BoxShadow(color: HalawinPalette.teal.withValues(alpha: .09), blurRadius: 18, offset: const Offset(-5, -4)),
+          ],
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('PLAY • CONNECT • WIN', textDirection: TextDirection.ltr,
-              style: TextStyle(color: HalawinPalette.gold, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
-          const SizedBox(height: 12),
-          Text('أهلاً $_displayName', style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          const Text('عالمك للترفيه والتواصل والجوائز.', style: TextStyle(color: Colors.white70, height: 1.5)),
-          const SizedBox(height: 16),
-          Row(children: [
-            const Icon(Icons.stars_rounded, color: HalawinPalette.gold, size: 20),
-            const SizedBox(width: 7),
-            Text('نقاطك: ${_balance('POINTS')}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-          ]),
-        ]),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -42, left: -35,
+              child: _ambientOrb(125, HalawinPalette.teal.withValues(alpha: .20)),
+            ),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(
+                  width: 7, height: 7,
+                  decoration: const BoxDecoration(color: HalawinPalette.teal, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 8),
+                const Text('PLAY • CONNECT • WIN', textDirection: TextDirection.ltr,
+                    style: TextStyle(color: HalawinPalette.gold, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+              ]),
+              const SizedBox(height: 14),
+              Text('أهلاً $_displayName', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 6),
+              const Text('عالمك للترفيه والتواصل والجوائز.', style: TextStyle(color: Colors.white.withValues(alpha: .82), height: 1.6)),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: .11),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: HalawinPalette.teal.withValues(alpha: .38)),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .12), blurRadius: 12, offset: const Offset(0, 5))],
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.stars_rounded, color: HalawinPalette.gold, size: 20),
+                  const SizedBox(width: 8),
+                  Text('نقاطك: ${_balance('POINTS')}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                ]),
+              ),
+            ]),
+          ],
+        ),
+      );
+
+  Widget _ambientOrb(double size, Color color) => Container(
+        width: size, height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle, color: color,
+          boxShadow: [BoxShadow(color: color, blurRadius: 48, spreadRadius: 12)],
+        ),
       );
 
   Widget _sectionTitle(String title, String subtitle) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: HalawinPalette.ink)),
+          Text(title, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.onSurface)),
           const SizedBox(height: 3),
           Text(subtitle, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ],
@@ -399,7 +449,7 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: EdgeInsets.all(wide ? 16 : 12),
           child: Row(
             children: [
-              Icon(icon, color: HalawinPalette.plum, size: wide ? 25 : 21),
+              Icon(icon, color: HalawinPalette.teal, size: wide ? 25 : 21),
               SizedBox(width: wide ? 12 : 7),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(title, style: TextStyle(fontSize: wide ? 14 : 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -463,7 +513,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _statusTile(IconData icon, String title, String subtitle, String status) => Card(
         color: Theme.of(context).colorScheme.surface,
         child: ListTile(
-          leading: Icon(icon, color: HalawinPalette.plum, size: 28),
+          leading: Icon(icon, color: HalawinPalette.teal, size: 28),
           title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
           subtitle: Text(subtitle),
           trailing: Text(status, style: const TextStyle(color: HalawinPalette.plum, fontSize: 11, fontWeight: FontWeight.bold)),
@@ -503,7 +553,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _settingsTile(IconData icon, String title, String subtitle) => Card(
         color: Theme.of(context).colorScheme.surface,
         child: ListTile(
-          leading: Icon(icon, color: HalawinPalette.plum),
+          leading: Icon(icon, color: HalawinPalette.teal),
           title: Text(title),
           subtitle: Text(subtitle),
         ),
