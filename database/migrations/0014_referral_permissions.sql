@@ -7,8 +7,8 @@ ALTER TABLE public.referrals ADD CONSTRAINT referrals_resolution_timestamp_check
     OR (status='rejected' AND qualified_at IS NULL)
   );
 
-INSERT INTO public.admin_permissions(code,name)
-VALUES('referrals.manage','إدارة الإحالات')
+INSERT INTO public.admin_permissions(code,description)
+VALUES('referrals.manage','Review referrals, configure rewards, and approve or reject referral claims.')
 ON CONFLICT(code) DO NOTHING;
 
 INSERT INTO public.admin_role_permissions(role_id,permission_id)
