@@ -1200,6 +1200,15 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
         await client.query('COMMIT');
         return c.json({success:true,status:'rejected'});
       }
+      const participants=await client.query(
+        `SELECT id,status,profile_completed FROM public.app_users
+         WHERE id=ANY($1::uuid[]) FOR UPDATE`,
+        [[referral.referrer_user_id,referral.referred_user_id]],
+      );
+      if(participants.rowCount!==2||participants.rows.some((user:any)=>user.status!=='active'||user.profile_completed!==true)){
+        await client.query('ROLLBACK');
+        return c.json({error:'referral_users_not_eligible'},409);
+      }
       const settingsResult=await client.query('SELECT * FROM public.referral_reward_settings WHERE id=1 FOR UPDATE');
       const settings=settingsResult.rows[0];
       if(!settings?.enabled){await client.query('ROLLBACK');return c.json({error:'referral_rewards_disabled'},409);}
