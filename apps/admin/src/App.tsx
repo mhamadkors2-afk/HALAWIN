@@ -355,7 +355,7 @@ function WheelAdminPanel() {
     finally{setBusy(false);}
   }
 
-  const prizeTypes=['TOKENS','POINTS','WALLET_CREDIT','PHYSICAL','COUPON','SUBSCRIPTION','FREE_SPIN','NO_PRIZE'];
+  const prizeTypes=['TOKENS','POINTS','WALLET_CREDIT','CASH_REWARD','PHYSICAL','COUPON','SUBSCRIPTION','FREE_SPIN','NO_PRIZE'];
   return <div className="topups-page">
     <div className="page-heading"><div><p className="eyebrow">PRIZE ENGINE</p><h2>عجلة الجوائز والمخزون</h2><p>الإدارة تتحكم بالإعدادات والاحتمالات؛ الخادم وحده يختار نتيجة الدوران.</p></div>
       <button className="secondary-button" onClick={()=>void refresh()} disabled={busy}><RefreshCw size={16}/> تحديث</button></div>
@@ -418,7 +418,7 @@ function WheelAdminPanel() {
       </section>
     </div>
     <section className="panel-card">
-      <div className="panel-title"><div><h3>مطالبات الجوائز والتسليم</h3><p>كل فوز عيني أو قسيمة أو اشتراك يمر بمراجعة وتوثيق.</p></div><ShieldCheck size={22}/></div>
+      <div className="panel-title"><div><h3>مطالبات الجوائز والتسليم</h3><p>كل فوز نقدي أو عيني أو قسيمة أو اشتراك يمر بمراجعة وتوثيق. الجائزة النقدية تُصرف يدوياً خارج المحفظة، ويجب إدخال مرجع إثبات الصرف قبل إغلاق المطالبة.</p></div><ShieldCheck size={22}/></div>
       {claims.length===0?<p className="empty-state">لا توجد مطالبات جوائز بعد.</p>:<div className="orders-list">{claims.map(claim=><article className="order-card" key={String(claim.id)}>
         <div className="order-main"><div><strong>{String(claim.prize_name)}</strong><small>{String(claim.display_name??'مستخدم')} • {String(claim.phone_e164)}</small></div><span className="count-badge">{String(claim.status)}</span></div>
         <p className="order-note">رمز المطالبة: {String(claim.claim_code??'—')} • {String(claim.inventory_title??claim.prize_type)}</p>
