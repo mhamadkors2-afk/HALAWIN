@@ -38,7 +38,7 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
   void dispose() { _controller.dispose(); super.dispose(); }
 
   Future<void> _load() async {
-    if(mounted)setState((){_loading=true;_error=null;});
+    if (mounted) { setState(() { _loading = true; _error = null; }); }
     try {
       final results=await Future.wait([
         widget.authService.getWheel(),
@@ -47,14 +47,14 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
       ]);
       final data=results[0] as Map<String,dynamic>;
       final wheel=data['wheel'];
-      if(mounted)setState((){
+      if (mounted) { setState(() {
         _wheel=wheel is Map?Map<String,dynamic>.from(wheel):{};
         final rows=data['segments'];
         _segments=rows is List?rows.whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList():[];
         _history=results[1] as List<Map<String,dynamic>>;
         _claims=results[2] as List<Map<String,dynamic>>;
         _loading=false;
-      });
+      }); }
     }catch(_){
       if(mounted)setState((){_loading=false;_error='تعذر تحميل عجلة الجوائز. حاول مجدداً.';});
     }
@@ -94,14 +94,14 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
         );
         await _controller.forward(from:0);
       }
-      if(!mounted)return;
+      if (!mounted) { return; }
       await _showResult(resultMap,spin is Map?spin['claim']:null);
       await _load();
       widget.onBalancesChanged();
     }catch(error){
-      if(mounted)setState(()=>_error='لم تكتمل اللفة: تحقق من رصيد التوكنز أو حالة العجلة ثم أعد المحاولة.');
+      if (mounted) { setState(() => _error = 'لم تكتمل اللفة: تحقق من رصيد التوكنز أو حالة العجلة ثم أعد المحاولة.'); }
     }finally{
-      if(mounted)setState(()=>_spinning=false);
+      if (mounted) { setState(() => _spinning = false); }
     }
   }
 
@@ -190,7 +190,7 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
                 label:Text(_spinning?'العجلة تدور...':free>0?'ابدأ اللفة المجانية':'ابدأ الدوران'),
                 style:FilledButton.styleFrom(padding:const EdgeInsets.symmetric(vertical:15)),
               )),
-              if(free==0&&tokenCost>0&&int.tryParse(tokenBalance)!<tokenCost)
+              if(free==0&&tokenCost>0&&(int.tryParse(tokenBalance) ?? 0) < tokenCost)
                 TextButton.icon(onPressed:_openTopup,icon:const Icon(Icons.add_card),label:const Text('اشحن توكنز')),
             ]))),
             const SizedBox(height:18),
