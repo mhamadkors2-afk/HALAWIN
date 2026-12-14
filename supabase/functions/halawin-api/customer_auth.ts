@@ -368,7 +368,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const [plans,current]=await Promise.all([
       pool.query(
         `SELECT id,code,title,description,duration_days,token_price::text,free_spins,benefits,
-                 badge_key,badge_color,comment_style,discount_percent
+                 badge_key,badge_color,comment_style,discount_percent,profile_frame_key,comment_frame_key
          FROM public.subscription_plans WHERE is_active=true
            AND (starts_at IS NULL OR starts_at<=now()) AND (ends_at IS NULL OR ends_at>now())
          ORDER BY token_price,duration_days`,
@@ -466,11 +466,13 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
       const subscription=await client.query(
         `INSERT INTO public.user_subscriptions
          (user_id,plan_id,plan_code_snapshot,plan_title_snapshot,token_cost,starts_at,ends_at,
-          benefits_snapshot,badge_key_snapshot,badge_color_snapshot,comment_style_snapshot,discount_percent_snapshot)
+          benefits_snapshot,badge_key_snapshot,badge_color_snapshot,comment_style_snapshot,discount_percent_snapshot,
+          profile_frame_key_snapshot,comment_frame_key_snapshot)
          VALUES($1::uuid,$2::uuid,$3,$4,$5::bigint,now(),now()+($6::int*interval '1 day'),
-                $7::jsonb,$8,$9,$10,$11)
+                $7::jsonb,$8,$9,$10,$11,$12,$13)
          RETURNING id,plan_code_snapshot,plan_title_snapshot,token_cost::text,starts_at,ends_at,
-                   benefits_snapshot,badge_key_snapshot,badge_color_snapshot,comment_style_snapshot,discount_percent_snapshot`,
+                   benefits_snapshot,badge_key_snapshot,badge_color_snapshot,comment_style_snapshot,discount_percent_snapshot,
+                   profile_frame_key_snapshot,comment_frame_key_snapshot`,
         [userId,plan.id,plan.code,plan.title,price.toString(),Number(plan.duration_days),
          JSON.stringify(plan.benefits??[]),plan.badge_key??'member',plan.badge_color??'#7548E8',
          plan.comment_style??'standard',Number(plan.discount_percent??0),plan.profile_frame_key??'none',plan.comment_frame_key??'standard'],
@@ -550,8 +552,8 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     try{
       const result=await pool.query(
         `INSERT INTO public.subscription_plans
-          (code,title,description,duration_days,token_price,free_spins,benefits,is_active,badge_key,badge_color,comment_style,discount_percent,created_by,updated_by)
-         VALUES($1,$2,$3,$4,$5::bigint,$6,$7::jsonb,$8,$9,$10,$11,$12,$13::uuid,$13::uuid) RETURNING *`,
+          (code,title,description,duration_days,token_price,free_spins,benefits,is_active,badge_key,badge_color,comment_style,discount_percent,profile_frame_key,comment_frame_key,created_by,updated_by)
+         VALUES($1,$2,$3,$4,$5::bigint,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15::uuid,$15::uuid) RETURNING *`,
         [code,title,typeof body.description==='string'?body.description:null,days,String(price),spins,JSON.stringify(benefits),body.isActive,badgeKey,badgeColor,commentStyle,discountPercent,profileFrameKey,commentFrameKey,actor],
       );
       await pool.query(

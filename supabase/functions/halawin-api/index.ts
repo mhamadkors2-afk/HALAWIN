@@ -138,6 +138,8 @@ app.get('/api/v1/me', async (c) => {
             sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
             sub.badge_key_snapshot AS membership_badge_key,sub.badge_color_snapshot AS membership_badge_color,
             sub.comment_style_snapshot AS membership_comment_style,
+            sub.profile_frame_key_snapshot AS membership_profile_frame_key,
+            sub.comment_frame_key_snapshot AS membership_comment_frame_key,
             sub.discount_percent_snapshot AS membership_discount_percent,sub.ends_at AS membership_ends_at
      FROM public.app_users u LEFT JOIN public.user_profiles p ON p.user_id=u.id
      LEFT JOIN LATERAL (

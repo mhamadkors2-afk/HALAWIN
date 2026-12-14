@@ -397,6 +397,8 @@ class AdminAuthService {
     String badgeColor = '#7548E8',
     String commentStyle = 'standard',
     int discountPercent = 0,
+    String profileFrameKey = 'none',
+    String commentFrameKey = 'standard',
   }) async {
     await initialize();
     final data = {
@@ -412,6 +414,8 @@ class AdminAuthService {
       'badgeColor': badgeColor,
       'commentStyle': commentStyle,
       'discountPercent': discountPercent,
+      'profileFrameKey': profileFrameKey,
+      'commentFrameKey': commentFrameKey,
     };
     if (id == null) {
       await _api.post('/api/v1/admin/subscriptions/plans', data: data, options: _authOptions);
