@@ -28,6 +28,17 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   bool _polling = false;
   String? _error;
 
+  int _intValue(dynamic value, {int fallback = 0}) {
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? fallback;
+  }
+
+  int? _nullableIntValue(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString());
+  }
+
   @override
   void dispose() {
     _stopBroadcast(notify: false);
@@ -44,7 +55,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
         throw Exception('افتح الغرفة واجعل حالتها مباشرة مع تفعيل النشر للإدارة أولاً.');
       }
       final initial = await widget.auth.getLiveRoomSignals();
-      _cursor = (initial['cursor'] as num?)?.toInt() ?? 0;
+      _cursor = _intValue(initial['cursor']);
       _microphone = await navigator.mediaDevices.getUserMedia({
         'audio': {
           'echoCancellation': true,
@@ -77,7 +88,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       if (signals is List) {
         for (final raw in signals) {
           if (raw is! Map) continue;
-          final id = (raw['id'] as num?)?.toInt() ?? 0;
+          final id = _intValue(raw['id']);
           if (id > _cursor) _cursor = id;
           final sender = raw['sender_id']?.toString() ?? '';
           final event = raw['event_type']?.toString() ?? '';
@@ -100,7 +111,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
                 await peer.addCandidate(RTCIceCandidate(
                   candidate,
                   payload['sdpMid']?.toString(),
-                  (payload['sdpMLineIndex'] as num?)?.toInt(),
+                  _nullableIntValue(payload['sdpMLineIndex']),
                 ));
               } catch (_) {}
             }
