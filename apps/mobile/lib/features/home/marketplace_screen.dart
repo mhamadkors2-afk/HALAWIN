@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import '../../core/auth/neon_auth_service.dart';
+import '../../core/auth/supabase_auth_service.dart';
 
 class MarketplaceScreen extends StatefulWidget {
   const MarketplaceScreen({super.key, required this.auth, this.onBalancesChanged});
-  final NeonAuthService auth;
+  final SupabaseAuthService auth;
   final Future<void> Function()? onBalancesChanged;
 
   @override
