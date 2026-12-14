@@ -1,13 +1,12 @@
-# HALAWIN API
+# Legacy API source (inactive)
 
-The backend is the trusted boundary between clients and Neon PostgreSQL.
+This directory contains the previous Node.js/Neon API implementation and is retained only as historical migration reference.
 
-Responsibilities:
-- Authenticate requests and authorize every protected action.
-- Validate ownership and role permissions.
-- Enforce rate limits and idempotency.
-- Execute wallet/points/token mutations atomically.
-- Write audit records for privileged actions.
-- Issue short-lived, permission-scoped credentials for approved realtime services.
+**It is not used by the HALAWIN mobile app, admin app, CI build, or current deployment.**
 
-No API implementation or production secrets are present yet.
+The active backend is:
+- Supabase PostgreSQL project: `etiyqwwqyvhchyvdneme`
+- Supabase Auth
+- Supabase Edge Function: `supabase/functions/halawin-api`
+
+Do not deploy this legacy directory or configure Neon credentials for current HALAWIN builds.
