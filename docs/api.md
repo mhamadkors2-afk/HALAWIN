@@ -23,6 +23,9 @@ Customer routes use a separate HALAWIN phone/password session token signed by a 
 | GET | `/api/v1/auth/session` | Restore customer session and onboarding state |
 | POST | `/api/v1/auth/logout` | Revoke customer session |
 | POST | `/api/v1/me/onboarding` | Save full name, birth date, and gender once |
+| GET | `/api/v1/referrals/me` | Current user's referral code, counts, and invited users |
+| GET/PUT | `/api/v1/admin/referrals` | Admin referral queue and reward rules |
+| POST | `/api/v1/admin/referrals/:id/review` | Manually approve/reject referral and issue configured rewards |
 | GET/POST | `/api/v1/economy/topups` | Submit/list Sham Cash token top-up requests |
 | POST | `/api/v1/economy/wallet/convert` | Convert internal wallet balance into tokens |
 | GET | `/api/v1/wheel` | Public wheel config and effective odds for user |
