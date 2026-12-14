@@ -412,6 +412,10 @@ class AdminAuthService {
       'freeSpins': freeSpins,
       'benefits': benefits,
       'isActive': isActive,
+      'badgeKey': badgeKey,
+      'badgeColor': badgeColor,
+      'commentStyle': commentStyle,
+      'discountPercent': discountPercent,
     };
     if (id == null) {
       await _api.post('/api/v1/admin/subscriptions/plans', data: data, options: _authOptions);
