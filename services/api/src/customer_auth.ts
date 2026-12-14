@@ -166,7 +166,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     if (!await rateAllowed(pool, phone, 'register')) return c.json({ error: 'rate_limited' }, 429);
     const credentials = await makePassword(password);
     const client = await pool.connect();
-    let createdUser: {id:string; referral_code:string};
+    let createdUser: {id:string; referral_code:string} | null = null;
     try {
       await client.query('BEGIN');
       const result = await client.query(
@@ -197,6 +197,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     } finally {
       client.release();
     }
+    if (!createdUser) return c.json({error:'registration_failed'},500);
     try {
       const session = await issueSession(pool, createdUser.id);
       return c.json({ token: session.token, expiresAt: session.expiresAt,
