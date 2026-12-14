@@ -52,6 +52,7 @@ User-facing balance totals are derived from the ledger balance view, not mutable
 - Inventory-limited prizes are locked and decremented in the same database transaction as the spin.
 - When a prize is unavailable, the server excludes it and normalizes the actual probabilities across remaining eligible segments; the public wheel endpoint returns those effective probabilities.
 - Free-spin grants, daily free spins, and paid token spins are separate sources.
+- Subscription plans are administrator-managed and priced in internal TOKENS. A purchase debits the user's token account through the ledger, creates a time-bounded entitlement, and grants configured free spins in the same transaction. No auto-renewal or external payment is enabled.
 - Referral codes are assigned server-side. Referred accounts are attributed at registration, remain pending for manual eligibility review, and can only earn configurable token/free-spin rewards after an administrator approves them. Reward issuance is transactional and audited.
 - Token costs and token/point/wallet prizes are posted to the ledger in the same transaction as the spin.
 - Physical, coupon, subscription, and cash prizes create claim records with review and delivery states. Cash prizes are manually disbursed outside the app; the administrator must enter a payment/delivery reference before marking the claim delivered. No cash is added to the user's wallet and no automatic payout occurs.
@@ -73,7 +74,7 @@ Wallet-credit wheel prizes remain non-withdrawable. No external cash payout is p
 ## Not yet implemented
 
 - Automated referral fraud scoring/device graph analysis; the current launch uses manual review and unique account attribution.
-- Subscription billing and entitlement enforcement.
+- Subscription auto-renewal, external payment billing, and advanced entitlement gating across every content module.
 - Token market/catalog orders and fulfillment.
 - Sponsorship contracts, campaign invoicing, and ad reporting.
 - Full financial statements, accruals, cost allocation, and audited profitability.
