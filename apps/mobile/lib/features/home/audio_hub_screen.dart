@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../core/auth/neon_auth_service.dart';
+import 'live_room_screen.dart';
 
 class AudioHubScreen extends StatefulWidget {
   const AudioHubScreen({super.key, required this.auth});
@@ -57,6 +58,13 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
     } else if (_activeUrl != null) {
       await _player.play();
     }
+  }
+
+  Future<void> _openLiveRoom() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => LiveRoomScreen(auth: widget.auth),
+    ));
+    await _load();
   }
 
   @override
@@ -117,8 +125,8 @@ class _AudioHubScreenState extends State<AudioHubScreen> {
                 leading: const CircleAvatar(child: Icon(Icons.mic_external_on_rounded)),
                 title: Text(room['title']?.toString() ?? 'غرفة هلا وين'),
                 subtitle: Text(roomLive ? 'البث المباشر متاح الآن' : 'لا يوجد بث مباشر حالياً'),
-                trailing: roomLive
-                    ? FilledButton(onPressed: () => _play(room['title'].toString(), room['stream_url'].toString()), child: const Text('استمع'))
+                trailing: room['status'] == 'live'
+                    ? FilledButton(onPressed: _openLiveRoom, child: const Text('دخول الغرفة'))
                     : const Chip(label: Text('غير مباشر')),
               ),
             ),
