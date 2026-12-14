@@ -624,7 +624,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   }
 
   IconData _giftIcon(String? key) {
-    switch ((key ?? '').toLowerCase()) {
+    switch ((key ?? '').toLowerCase().replaceFirst('gift_', '')) {
       case 'rose':
       case 'flower': return Icons.local_florist_rounded;
       case 'heart': return Icons.favorite_rounded;
