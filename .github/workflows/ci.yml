@@ -152,6 +152,10 @@ jobs:
         with:
           name: halawin-android-release-split
           path: user-release-optimized
+      - name: Give each Android app a unique release filename
+        run: |
+          mv user-release/app-debug.apk user-release/HALAWIN-User-debug.apk
+          mv admin-release/app-debug.apk admin-release/HALAWIN-Admin-debug.apk
       - name: Publish latest APKs and API bundle
         uses: softprops/action-gh-release@v2
         with:
@@ -162,10 +166,10 @@ jobs:
           overwrite_files: true
           files: |
             api-release/index.js
-            user-release/app-debug.apk
+            user-release/HALAWIN-User-debug.apk
             user-release-optimized/app-arm64-v8a-release.apk
             user-release-optimized/app-armeabi-v7a-release.apk
-            admin-release/app-debug.apk
+            admin-release/HALAWIN-Admin-debug.apk
       - name: Verify Neon API health
         run: |
           set -euo pipefail
