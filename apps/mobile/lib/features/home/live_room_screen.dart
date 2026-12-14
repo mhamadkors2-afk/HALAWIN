@@ -52,6 +52,17 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     super.dispose();
   }
 
+  int _intValue(dynamic value, {int fallback = 0}) {
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? fallback;
+  }
+
+  int? _nullableIntValue(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString());
+  }
+
   List<Map<String, dynamic>> _rows(dynamic value) => value is List
       ? value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
       : <Map<String, dynamic>>[];
@@ -101,7 +112,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         throw Exception('الغرفة ليست في وضع البث المباشر للإدارة.');
       }
       final initial = await widget.auth.getLiveRoomSignals();
-      _signalCursor = (initial['cursor'] as num?)?.toInt() ?? 0;
+      _signalCursor = _intValue(initial['cursor']);
       await widget.auth.sendLiveRoomSignal(eventType: 'join', payload: {'client': 'flutter-android'});
       if (!mounted) return;
       setState(() => _rtcListening = true);
@@ -129,7 +140,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       if (signals is List) {
         for (final raw in signals) {
           if (raw is! Map) continue;
-          final id = (raw['id'] as num?)?.toInt() ?? 0;
+          final id = _intValue(raw['id']);
           if (id > _signalCursor) _signalCursor = id;
           final sender = raw['sender_id']?.toString() ?? '';
           final event = raw['event_type']?.toString() ?? '';
@@ -143,7 +154,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 await _peer!.addCandidate(RTCIceCandidate(
                   candidate,
                   payload['sdpMid']?.toString(),
-                  (payload['sdpMLineIndex'] as num?)?.toInt(),
+                  _nullableIntValue(payload['sdpMLineIndex']),
                 ));
               } catch (_) {}
             }
