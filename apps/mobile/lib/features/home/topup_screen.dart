@@ -53,7 +53,7 @@ class _TopupScreenState extends State<TopupScreen> {
         _settings=data['settings'] is Map ? Map<String,dynamic>.from(data['settings'] as Map) : null;
         _orders=values[1] as List<Map<String,dynamic>>;
         _loading=false;
-      });
+      }); }
     } catch (_) {
       if (mounted) { setState(() { _loading = false; _error = 'تعذر تحميل إعدادات الشحن. حاول مجدداً.'; }); }
     }
@@ -62,19 +62,19 @@ class _TopupScreenState extends State<TopupScreen> {
   Future<void> _openPaymentLink() async {
     final raw=_settings?['sham_cash_payment_url']?.toString() ?? '';
     final uri=Uri.tryParse(raw);
-    if(uri==null || !uri.hasScheme) return;
+    if (uri == null || !uri.hasScheme) { return; }
     await launchUrl(uri,mode:LaunchMode.externalApplication);
   }
 
   Future<void> _submit() async {
     final tokens=_tokens, amount=_amount;
-    if(tokens==null || amount==null) {
+    if (tokens == null || amount == null) {
       setState(()=>_error=_tokensMode
         ? 'أدخل كمية توكنز صحيحة.'
         : 'يجب أن يكون مبلغ الشحن من مضاعفات سعر التوكن حتى لا يبقى جزء غير محوّل.');
       return;
     }
-    if(_reference.text.trim().length<4) {
+    if (_reference.text.trim().length < 4) {
       setState(()=>_error='أدخل رقم عملية التحويل الظاهر في شام كاش.');
       return;
     }
@@ -84,7 +84,7 @@ class _TopupScreenState extends State<TopupScreen> {
         mode:_tokensMode?'tokens':'amount',value:_input.toString(),
         transferReference:_reference.text.trim(),note:_note.text,
       );
-      if(!mounted)return;
+      if (!mounted) { return; }
       _value.clear();_reference.clear();_note.clear();
       await _load();
       if(!mounted)return;
