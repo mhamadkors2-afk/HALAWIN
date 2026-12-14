@@ -193,9 +193,11 @@ class AdminAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
-  Future<Map<String, dynamic>> getLiveRoomActivity() async {
+  Future<Map<String, dynamic>> getLiveRoomActivity({String? after}) async {
     await initialize();
-    final response = await _api.get('/api/v1/admin/live-room/activity', options: _authOptions);
+    final response = await _api.get('/api/v1/admin/live-room/activity', queryParameters: {
+      if (after != null && after.isNotEmpty) 'after': after,
+    }, options: _authOptions);
     return Map<String, dynamic>.from(response.data as Map);
   }
 
