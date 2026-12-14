@@ -289,6 +289,36 @@ export function createCustomerRoutes(pool: Pool | null, jwks: ReturnType<typeof 
     } finally { client.release(); }
   });
 
+  routes.get('/api/v1/referrals/me', async (c) => {
+    if (!pool) return c.json({error:'service_not_configured'},503);
+    const userId=await verifyCustomer(c,pool);
+    if (!userId) return c.json({error:'unauthorized'},401);
+    const [account,referrals,summary]=await Promise.all([
+      pool.query('SELECT referral_code FROM public.app_users WHERE id=$1::uuid',[userId]),
+      pool.query(
+        `SELECT r.id,r.status,r.created_at,r.qualified_at,p.display_name
+         FROM public.referrals r
+         JOIN public.app_users u ON u.id=r.referred_user_id
+         LEFT JOIN public.user_profiles p ON p.user_id=u.id
+         WHERE r.referrer_user_id=$1::uuid ORDER BY r.created_at DESC LIMIT 100`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT count(*)::int AS total,
+                count(*) FILTER(WHERE status='pending')::int AS pending,
+                count(*) FILTER(WHERE status='qualified')::int AS qualified,
+                count(*) FILTER(WHERE status='rejected')::int AS rejected
+         FROM public.referrals WHERE referrer_user_id=$1::uuid`,
+        [userId],
+      ),
+    ]);
+    return c.json({
+      referralCode:account.rows[0]?.referral_code??null,
+      referrals:referrals.rows,
+      summary:summary.rows[0]??{total:0,pending:0,qualified:0,rejected:0},
+    });
+  });
+
   routes.get('/api/v1/economy/topups/settings', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     if (!await verifyCustomer(c, pool)) return c.json({ error: 'unauthorized' }, 401);
