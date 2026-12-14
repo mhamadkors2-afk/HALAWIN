@@ -183,23 +183,46 @@ class _RadioRoomAdminScreenState extends State<RadioRoomAdminScreen> {
   }
 
   Future<void> _saveChannel() async {
-    if (_channelTitle.text.trim().isEmpty || (_editingId == null && _code.text.trim().length < 2)) return;
+    final code = _code.text.trim().toLowerCase();
+    final title = _channelTitle.text.trim();
+    if (title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أدخل اسم القناة قبل الحفظ.')),
+      );
+      return;
+    }
+    if (_editingId == null && code.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أدخل رمزاً للقناة من حرفين على الأقل، مثل main-radio.')),
+      );
+      return;
+    }
     setState(() { _busy = true; _error = null; });
     try {
       await widget.auth.saveRadioChannel(
         id: _editingId,
-        code: _code.text.trim().toLowerCase(),
-        title: _channelTitle.text.trim(),
+        code: code,
+        title: title,
         description: _channelDescription.text.trim(),
-        streamUrl: _channelUrl.text,
+        streamUrl: _channelUrl.text.trim(),
         isActive: _channelActive,
         sortOrder: 10,
       );
       _resetChannel();
       await _refresh();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ القناة الإذاعية.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم حفظ القناة الإذاعية بنجاح.')),
+        );
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      final message = e.toString().replaceFirst('Exception: ', '');
+      if (mounted) {
+        setState(() => _error = message);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر حفظ القناة: $message'), duration: const Duration(seconds: 6)),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
