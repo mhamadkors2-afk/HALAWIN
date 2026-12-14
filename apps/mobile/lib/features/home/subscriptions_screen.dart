@@ -1,10 +1,10 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import '../../core/auth/neon_auth_service.dart';
+import '../../core/auth/supabase_auth_service.dart';
 
 class SubscriptionsScreen extends StatefulWidget {
   const SubscriptionsScreen({super.key,required this.authService,required this.onBalancesChanged});
-  final NeonAuthService authService;
+  final SupabaseAuthService authService;
   final VoidCallback onBalancesChanged;
   @override
   State<SubscriptionsScreen> createState()=>_SubscriptionsScreenState();
