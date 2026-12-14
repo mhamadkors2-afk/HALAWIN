@@ -112,6 +112,35 @@ class NeonAuthService {
     return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  Future<Map<String, dynamic>> getWheel() async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/wheel', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> spinWheel({required String idempotencyKey}) async {
+    await initialize();
+    final response = await _apiDio!.post('/api/v1/wheel/spin',
+      data: {'idempotencyKey': idempotencyKey}, options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> getWheelHistory() async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/wheel/history', options: _authOptions);
+    final rows = (response.data as Map)['spins'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String,dynamic>.from(row)).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> getPrizeClaims() async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/prizes/claims', options: _authOptions);
+    final rows = (response.data as Map)['claims'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String,dynamic>.from(row)).toList();
+  }
+
   Future<Map<String, dynamic>> getTopupSettings() async {
     await initialize();
     final response = await _apiDio!.get('/api/v1/economy/topups/settings', options: _authOptions);
