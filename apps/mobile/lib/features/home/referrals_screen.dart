@@ -31,7 +31,10 @@ class _ReferralsScreenState extends State<ReferralsScreen>{
         _loading=false;
       });
     }catch(_){
-      if(mounted)setState(()=>{_loading=false,_error='تعذر تحميل بيانات الإحالات.'});
+      if(mounted)setState(() {
+        _loading = false;
+        _error = 'تعذر تحميل بيانات الإحالات.';
+      });
     }
   }
 
