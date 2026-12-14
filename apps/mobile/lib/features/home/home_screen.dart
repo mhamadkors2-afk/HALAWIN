@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/auth/neon_auth_service.dart';
 import '../../core/widgets/halawin_emblem.dart';
+import 'topup_screen.dart';
 
 class HalawinPalette {
   static const Color plum = Color(0xFF7548E8);
@@ -29,7 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _loading = true;
   String? _error;
   String _displayName = 'عضو هلا وين';
-  String _email = '';
+  String _phone = '';
   Map<String, String> _balances = {};
   List<Map<String, dynamic>> _transactions = [];
   Map<String, dynamic> _overview = {};
@@ -72,9 +73,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       setState(() {
         _displayName = user is Map
-            ? (user['display_name'] ?? user['auth_name'] ?? 'عضو هلا وين').toString()
+            ? (user['display_name'] ?? 'عضو هلا وين').toString()
             : 'عضو هلا وين';
-        _email = user is Map ? (user['email'] ?? '').toString() : '';
+        _phone = user is Map ? (user['phone_e164'] ?? '').toString() : '';
         _balances = balances;
         _transactions = history;
         _overview = overview;
@@ -90,6 +91,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String _balance(String code) => _balances[code] ?? '0';
+
+  Future<void> _openTopup() async {
+    if (widget.authService == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => TopupScreen(
+        authService: widget.authService!,
+        onCompleted: _loadAccount,
+      ),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -212,13 +223,23 @@ class _HomeScreenState extends State<HomeScreen> {
         key: const ValueKey('rewards'),
         padding: const EdgeInsets.all(18),
         children: [
-          _sectionTitle('المكافآت والمحفظة', 'الأرصدة الحالية وسجل الحركة'),
+          _sectionTitle('المكافآت والمحفظة', 'الأرصدة الداخلية وسجل الحركة'),
           const SizedBox(height: 12),
           _balanceCard('نقاط المكافآت', _balance('POINTS'), Icons.stars_rounded, wide: true),
           const SizedBox(height: 10),
           _balanceCard('توكنز المنصة', _balance('TOKENS'), Icons.token_rounded, wide: true),
           const SizedBox(height: 10),
-          _balanceCard('المحفظة الداخلية', _balance('WALLET'), Icons.account_balance_wallet_rounded, wide: true),
+          _balanceCard('الرصيد الداخلي', _balance('WALLET'), Icons.account_balance_wallet_rounded, wide: true),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _openTopup,
+              icon: const Icon(Icons.add_card_rounded),
+              label: const Text('شحن التوكنز عبر شام كاش'),
+              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+            ),
+          ),
           const SizedBox(height: 22),
           _sectionTitle('آخر الحركات', 'أحدث 20 حركة مسجلة'),
           const SizedBox(height: 8),
@@ -230,7 +251,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ..._transactions.map(_transactionTile),
           const SizedBox(height: 20),
           Text(
-            'الأرصدة في هذه المرحلة داخلية وغير قابلة للسحب النقدي أو التحويل إلى أموال حقيقية.',
+            'لا يوجد سحب نقدي. شحن التوكنز يتم عبر شام كاش بعد مراجعة المدير واعتماد الطلب.',
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.5, fontSize: 12),
           ),
         ],
@@ -256,13 +277,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(_displayName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
-                  Text(_email, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+                  Text('الهاتف: $_phone', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
                 ])),
               ]),
             ),
           ),
           const SizedBox(height: 10),
-          _settingsTile(Icons.verified_user_outlined, 'أمان الحساب', 'تسجيل الدخول محمي عبر Neon Auth'),
+          _settingsTile(Icons.verified_user_outlined, 'أمان الحساب', 'تسجيل الدخول برقم الهاتف وكلمة المرور'),
           _settingsTile(Icons.language_rounded, 'اللغة', 'العربية'),
           _settingsTile(Icons.info_outline_rounded, 'عن HALAWIN', 'PLAY • CONNECT • WIN'),
           const SizedBox(height: 18),
