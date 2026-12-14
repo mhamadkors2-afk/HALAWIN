@@ -98,5 +98,6 @@ class _WalletConversionScreenState extends State<WalletConversionScreen>{
         const SizedBox(height:10),
         const Text('هذا التحويل لا يرسل أموالاً ولا يتيح السحب. يتم فقط نقل قيمة داخلية من WALLET إلى TOKENS عبر دفتر الحسابات.',
           textAlign:TextAlign.center,style:TextStyle(fontSize:12,height:1.6)),
-      ]);
+      ),
+    );
 }
