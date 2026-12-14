@@ -2,11 +2,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:just_audio/just_audio.dart';
-import '../../core/auth/neon_auth_service.dart';
+import '../../core/auth/supabase_auth_service.dart';
 
 class LiveRoomScreen extends StatefulWidget {
   const LiveRoomScreen({super.key, required this.auth});
-  final NeonAuthService auth;
+  final SupabaseAuthService auth;
 
   @override
   State<LiveRoomScreen> createState() => _LiveRoomScreenState();
