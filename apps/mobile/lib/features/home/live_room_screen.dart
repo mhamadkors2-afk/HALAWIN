@@ -258,7 +258,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     if (quantity == null || quantity < 1 || quantity > 100) return;
     setState(() => _busy = true);
     try {
-      final result = await widget.auth.sendLiveGift(giftCode: gift['code'].toString(), quantity: quantity);
+      final result = await widget.auth.sendLiveGift(
+        giftCode: gift['code'].toString(),
+        quantity: quantity,
+        idempotencyKey: 'room-gift-${gift['code']}-${DateTime.now().microsecondsSinceEpoch}',
+      );
       await _refresh();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('أرسلت الهدية مقابل ${result['gift']?['total_tokens'] ?? ''} توكنز.')));
     } catch (e) {
