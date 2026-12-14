@@ -309,6 +309,61 @@ class AdminAuthService {
     }, options: _authOptions);
   }
 
+  Future<List<Map<String, dynamic>>> getMarketProducts() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/market/products', options: _authOptions);
+    final rows = (response.data as Map)['products'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> saveMarketProduct({
+    String? id,
+    required String code,
+    required String title,
+    required String description,
+    required String imageUrl,
+    required int tokenPrice,
+    required int? stockTotal,
+    required String fundingSource,
+    required String sponsorName,
+    required bool isActive,
+  }) async {
+    await initialize();
+    final data = {
+      'code': code,
+      'title': title,
+      'description': description,
+      'imageUrl': imageUrl.trim().isEmpty ? null : imageUrl.trim(),
+      'tokenPrice': tokenPrice,
+      'stockTotal': stockTotal,
+      'fundingSource': fundingSource,
+      'sponsorName': sponsorName.trim().isEmpty ? null : sponsorName.trim(),
+      'isActive': isActive,
+    };
+    if (id == null) {
+      await _api.post('/api/v1/admin/market/products', data: data, options: _authOptions);
+    } else {
+      await _api.put('/api/v1/admin/market/products/$id', data: data, options: _authOptions);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getMarketOrders() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/market/orders', options: _authOptions);
+    final rows = (response.data as Map)['orders'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
+  Future<void> reviewMarketOrder({required String id, required String action, String? deliveryReference}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/market/orders/$id/review', data: {
+      'action': action,
+      if (deliveryReference != null) 'deliveryReference': deliveryReference,
+    }, options: _authOptions);
+  }
+
   Future<void> signOut() async {
     _cookie = null;
     _jwt = null;
