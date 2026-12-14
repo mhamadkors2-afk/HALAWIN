@@ -68,7 +68,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> with SingleTicker
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('تأكيد طلب المنتج'),
-        content: Text('طلب ${product['title']} بعدد $quantity مقابل $total توكنز. سيتم خصم التوكنز الآن ويبقى الطلب قيد مراجعة الإدارة والتجهيز.'),
+        content: Text('طلب ${product['title']} بعدد $quantity مقابل $total توكنز${discount > 0 ? ' بعد خصم عضوية $discount%' : ''}. سيتم خصم التوكنز الآن ويبقى الطلب قيد مراجعة الإدارة والتجهيز.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('رجوع')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('تأكيد الطلب')),
