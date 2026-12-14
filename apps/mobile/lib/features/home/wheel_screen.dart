@@ -223,7 +223,7 @@ class _WheelScreenState extends State<WheelScreen> with SingleTickerProviderStat
             ..._claims.map((claim)=>ListTile(
               leading:const Icon(Icons.card_giftcard,color:Color(0xFF7548E8)),
               title:Text(claim['prize_name']?.toString()??'جائزة'),
-              subtitle:Text('الحالة: ${claim['status']}'),
+              subtitle:Text('الحالة: ${claim['status']} • ${claim['prize_type']=='CASH_REWARD'?'${claim['prize_value']} ${claim['currency_code']??'SYP'}':'مطالبة جائزة'}'),
             )),
           ],
         ]),
