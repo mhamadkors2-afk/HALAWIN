@@ -109,9 +109,9 @@ class AdminAuthService {
       _cookie = setCookies.map((value) => value.split(';').first).join('; ');
       await _storage.write(key: _cookieKey, value: _cookie);
     }
-    await _loadJwt();
-    await _api.post('/api/v1/admin/bootstrap/claim-first-owner', options: _authOptions);
-    await verifyAdmin();
+    // OTP verification confirms the email but does not guarantee an authenticated
+    // admin session. The UI must perform a normal email/password sign-in next;
+    // signIn() obtains the session JWT, claims the first-owner role, and verifies access.
   }
 
   Future<void> _loadJwt() async {
