@@ -222,6 +222,14 @@ class AdminAuthService {
     }
   }
 
+  Future<List<Map<String, dynamic>>> getLiveRoomBans() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/live-room/bans', options: _authOptions);
+    final rows = (response.data as Map)['bans'];
+    if (rows is! List) return [];
+    return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
+  }
+
   Future<void> banLiveRoomUser({required String userId, required String reason}) async {
     await initialize();
     await _api.post('/api/v1/admin/live-room/users/$userId/ban',
