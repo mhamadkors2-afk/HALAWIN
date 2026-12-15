@@ -16,6 +16,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   final AudioPlayer _player = AudioPlayer();
   final RTCVideoRenderer _renderer = RTCVideoRenderer();
   RTCPeerConnection? _peer;
+  String? _sfuSessionToken;
+  String? _autoSfuAttemptKey;
   Timer? _signalTimer;
   Timer? _roomSyncTimer;
   int _signalCursor = 0;
@@ -97,6 +99,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           ..addAll(_reactions.map((reaction) => reaction['id']?.toString() ?? '').where((id) => id.isNotEmpty));
         _catalog = _rows(data['catalog']);
       });
+      _maybeAutoStartSfu(room);
       if (room['status'] == 'live') {
         if (_myUserId == null) {
           try {
@@ -117,6 +120,118 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<RTCSessionDescription> _setLocalDescriptionAndWait(
+    RTCPeerConnection peer,
+    RTCSessionDescription description,
+  ) async {
+    final gathered = Completer<void>();
+    peer.onIceGatheringState = (state) {
+      if (state == RTCIceGatheringState.RTCIceGatheringStateComplete && !gathered.isCompleted) {
+        gathered.complete();
+      }
+    };
+    await peer.setLocalDescription(description);
+    if (peer.iceGatheringState != RTCIceGatheringState.RTCIceGatheringStateComplete) {
+      await gathered.future.timeout(const Duration(seconds: 12),
+        onTimeout: () => throw Exception('انتهت مهلة تجهيز اتصال الاستماع.'));
+    }
+    return await peer.getLocalDescription() ?? description;
+  }
+
+  Future<void> _startCloudflareSfuListen() async {
+    if (_rtcConnecting || _rtcListening) return;
+    setState(() { _rtcConnecting = true; _error = null; });
+    RTCPeerConnection? peer;
+    try {
+      final response = await widget.auth.subscribeLiveRoomAudio();
+      final offer = response['sessionDescription'];
+      final sessionToken = response['sessionToken']?.toString() ?? '';
+      if (offer is! Map || offer['type'] != 'offer' || offer['sdp'] is! String || sessionToken.isEmpty) {
+        throw Exception('لم يستلم التطبيق بيانات اتصال صوتية صالحة.');
+      }
+      peer = await createPeerConnection({
+        'iceServers': [
+          {'urls': 'stun:stun.cloudflare.com:3478'},
+          {'urls': 'stun:stun.l.google.com:19302'},
+        ],
+        'sdpSemantics': 'unified-plan',
+      });
+      _peer = peer;
+      _sfuSessionToken = sessionToken;
+      peer.onTrack = (event) async {
+        try {
+          if (event.streams.isNotEmpty) {
+            _renderer.srcObject = event.streams.first;
+          } else {
+            final stream = await createLocalMediaStream('halawin-sfu-audio');
+            await stream.addTrack(event.track);
+            _renderer.srcObject = stream;
+          }
+          if (mounted) setState(() {});
+        } catch (error) {
+          if (mounted) setState(() => _error = 'وصل مسار الصوت لكن تعذر تشغيله: $error');
+        }
+      };
+      peer.onConnectionState = (state) {
+        if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed && mounted) {
+          setState(() => _error = 'انقطع الاتصال بخادم الصوت. أعد المحاولة.');
+        }
+      };
+      await peer.setRemoteDescription(RTCSessionDescription(
+        offer['sdp'].toString(),
+        offer['type'].toString(),
+      ));
+      final answer = await peer.createAnswer();
+      final local = await _setLocalDescriptionAndWait(peer, answer);
+      if (local.sdp == null || local.sdp!.isEmpty) {
+        throw Exception('تعذر تجهيز إجابة اتصال الصوت.');
+      }
+      await widget.auth.renegotiateLiveRoomAudio(
+        sessionToken: sessionToken,
+        sdp: local.sdp!,
+      );
+      if (peer.connectionState != RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+        final connected = Completer<void>();
+        peer.onConnectionState = (state) {
+          if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected && !connected.isCompleted) {
+            connected.complete();
+          } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed && !connected.isCompleted) {
+            connected.completeError(Exception('فشل اتصال الصوت مع خادم البث.'));
+          }
+        };
+        await connected.future.timeout(const Duration(seconds: 20),
+          onTimeout: () => throw Exception('لم يكتمل اتصال الاستماع خلال المهلة المحددة.'));
+      }
+      if (mounted) setState(() { _rtcListening = true; _error = null; });
+    } catch (error) {
+      final failedPeer = _peer ?? peer;
+      _peer = null;
+      _sfuSessionToken = null;
+      if (failedPeer != null) {
+        await failedPeer.close().catchError((_) {});
+        await failedPeer.dispose().catchError((_) {});
+      }
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _rtcConnecting = false);
+    }
+  }
+
+  void _maybeAutoStartSfu(Map<String, dynamic> room) {
+    final isLive = room['status'] == 'live';
+    final provider = room['audio_delivery_provider']?.toString();
+    final publisher = room['audio_publisher_session_id']?.toString() ?? '';
+    if (!isLive) {
+      _autoSfuAttemptKey = null;
+      if (_rtcListening || _rtcConnecting) unawaited(_stopWebRtcListen(notify: false));
+      return;
+    }
+    if (provider != 'cloudflare_realtime_sfu' || publisher.isEmpty) return;
+    if (_autoSfuAttemptKey == publisher || _rtcListening || _rtcConnecting) return;
+    _autoSfuAttemptKey = publisher;
+    unawaited(_startCloudflareSfuListen());
   }
 
   Future<void> _toggleAudio() async {
@@ -140,6 +255,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
 
   Future<void> _startWebRtcListen() async {
     if (_rtcConnecting || _rtcListening) return;
+    if (_room['audio_delivery_provider'] == 'cloudflare_realtime_sfu') {
+      await _startCloudflareSfuListen();
+      return;
+    }
     setState(() { _rtcConnecting = true; _error = null; });
     try {
       if (_room['status'] != 'live' || _room['admin_only_publish'] != true) {
@@ -259,6 +378,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
     _renderer.srcObject = null;
     _adminId = null;
+    _sfuSessionToken = null;
     if (mounted) setState(() => _rtcListening = false);
   }
 
@@ -366,6 +486,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         _reactions = incomingReactions;
         if (!isLive) _comments = [];
       });
+      _maybeAutoStartSfu(room);
       for (final _ in freshHearts.take(8)) {
         if (mounted) _showFloatingHeart();
       }
@@ -701,7 +822,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                             ),
                         ],
                       ),
-                      if (live && (_room['stream_url']?.toString().isNotEmpty ?? false)) ...[
+                      if (live && _room['audio_delivery_provider'] != 'cloudflare_realtime_sfu' && (_room['stream_url']?.toString().isNotEmpty ?? false)) ...[
                         const SizedBox(height: 12),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white30)),
