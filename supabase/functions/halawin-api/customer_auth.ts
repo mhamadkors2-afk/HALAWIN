@@ -9,14 +9,28 @@ const AUDIENCE = 'halawin-mobile';
 const LIVE_ROOM_TOPIC = 'halawin:live:main';
 
 async function broadcastLiveRoomEvent(
-  pool: Pool,
+  _pool: Pool,
   event: string,
   payload: Record<string, unknown>,
 ): Promise<void> {
-  await pool.query(
-    'SELECT realtime.send($1::jsonb,$2,$3,true)',
-    [JSON.stringify(payload), event, LIVE_ROOM_TOPIC],
-  );
+  const projectUrl = Deno.env.get('SUPABASE_URL');
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!projectUrl || !serviceKey) throw new Error('realtime_broadcast_not_configured');
+  const response = await fetch(`${projectUrl.replace(/\\/$/, '')}/realtime/v1/api/broadcast`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'apikey': serviceKey,
+      'Authorization': `Bearer ${serviceKey}`,
+    },
+    body: JSON.stringify({
+      messages: [{ topic: LIVE_ROOM_TOPIC, event, payload }],
+    }),
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`realtime_broadcast_failed_${response.status}:${detail.slice(0,200)}`);
+  }
 }
 
 let signingKeyCache: Uint8Array | null = null;
