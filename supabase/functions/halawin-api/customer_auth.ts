@@ -204,6 +204,35 @@ async function cloudflareRealtimeRequest(
   return payload as Record<string, any>;
 }
 
+async function cloudflareTurnIceServers(customIdentifier: string): Promise<{ iceServers: unknown[]; turnEnabled: boolean }> {
+  const keyId = Deno.env.get('CLOUDFLARE_REALTIME_TURN_KEY_ID');
+  const keySecret = Deno.env.get('CLOUDFLARE_REALTIME_TURN_KEY_SECRET');
+  const fallback = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+  if (!keyId || !keySecret) return { iceServers: fallback, turnEnabled: false };
+  try {
+    const response = await fetch(
+      `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`,
+      {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${keySecret}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ttl: 7200, customIdentifier: customIdentifier.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) }),
+      },
+    );
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !Array.isArray(payload?.iceServers) || payload.iceServers.length === 0) {
+      console.error('Cloudflare TURN credential generation failed', { status: response.status });
+      return { iceServers: fallback, turnEnabled: false };
+    }
+    return { iceServers: payload.iceServers, turnEnabled: true };
+  } catch (error) {
+    console.error('Cloudflare TURN credential generation failed', error);
+    return { iceServers: fallback, turnEnabled: false };
+  }
+}
+
 async function closeCloudflarePublisher(
   appId: string,
   appSecret: string,
@@ -2042,6 +2071,14 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
   });
 
 
+  routes.get('/api/v1/admin/live-room/audio/ice-servers', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'rooms.manage')) return c.json({ error: 'forbidden' }, 403);
+    return c.json(await cloudflareTurnIceServers('halawin-admin'));
+  });
+
   routes.post('/api/v1/admin/live-room/audio/publish', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     const actor = await adminId(c, jwks, issuer);
@@ -2702,6 +2739,13 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     return c.json({id:result.rows[0].id});
   });
 
+
+  routes.get('/api/v1/live-room/audio/ice-servers', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId = await verifyCustomer(c, pool);
+    if (!userId) return c.json({ error: 'unauthorized' }, 401);
+    return c.json(await cloudflareTurnIceServers(userId.replace(/-/g, '').slice(0, 32)));
+  });
 
   routes.post('/api/v1/live-room/audio/subscribe', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
