@@ -345,6 +345,23 @@ class SupabaseAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> subscribeLiveRoomAudio() async {
+    await initialize();
+    final response = await _apiDio!.post('/api/v1/live-room/audio/subscribe', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<void> renegotiateLiveRoomAudio({
+    required String sessionToken,
+    required String sdp,
+  }) async {
+    await initialize();
+    await _apiDio!.put('/api/v1/live-room/audio/renegotiate', data: {
+      'sessionToken': sessionToken,
+      'sessionDescription': {'type': 'answer', 'sdp': sdp},
+    }, options: _authOptions);
+  }
+
   Future<Map<String, dynamic>> getLiveRoomSignals({int? afterId}) async {
     await initialize();
     final response = await _apiDio!.get('/api/v1/live-room/signals', queryParameters: {
