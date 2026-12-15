@@ -2024,7 +2024,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
         [roomId,since],
       ),
       pool.query(
-        `SELECT r.id,r.reaction_code,r.created_at,p.display_name,p.public_id
+        `SELECT r.id,r.user_id,r.reaction_code,r.created_at,p.display_name,p.public_id
          FROM public.live_room_reactions r
          LEFT JOIN public.user_profiles p ON p.user_id=r.user_id
          WHERE r.room_id=$1::uuid AND r.created_at >= $2::timestamptz
