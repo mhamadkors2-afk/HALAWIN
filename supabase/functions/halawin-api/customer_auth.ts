@@ -2316,6 +2316,16 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
         `UPDATE public.live_rooms SET title=$1,description=$2,status=$3,
           admin_only_publish=$4,allow_comments=$5,allow_reactions=$6,allow_gifts=$7,stream_url=$8,
           question_enabled=$9,question_text=$10,
+          audio_delivery_provider=CASE WHEN ($3='live' AND status<>'live') OR $3<>'live'
+            THEN 'legacy_webrtc' ELSE audio_delivery_provider END,
+          audio_publisher_session_id=CASE WHEN ($3='live' AND status<>'live') OR $3<>'live'
+            THEN NULL ELSE audio_publisher_session_id END,
+          audio_track_name=CASE WHEN ($3='live' AND status<>'live') OR $3<>'live'
+            THEN NULL ELSE audio_track_name END,
+          audio_publisher_mid=CASE WHEN ($3='live' AND status<>'live') OR $3<>'live'
+            THEN NULL ELSE audio_publisher_mid END,
+          audio_published_at=CASE WHEN ($3='live' AND status<>'live') OR $3<>'live'
+            THEN NULL ELSE audio_published_at END,
           started_at=CASE WHEN $3='live' AND status<>'live' THEN now() WHEN $3<>'live' THEN started_at ELSE started_at END,
           ended_at=CASE WHEN status='live' AND $3<>'live' THEN now() WHEN $3='live' THEN NULL ELSE ended_at END,
           updated_at=now()
