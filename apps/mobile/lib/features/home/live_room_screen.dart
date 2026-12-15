@@ -382,7 +382,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
     _renderer.srcObject = null;
     _adminId = null;
-    _sfuSessionToken = null;
     if (mounted) setState(() => _rtcListening = false);
   }
 
