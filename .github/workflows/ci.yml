@@ -176,6 +176,13 @@ jobs:
           mv user-release/app-debug.apk user-release/HALAWIN-User-debug.apk
           mv admin-release-optimized/app-arm64-v8a-release.apk admin-release-optimized/HALAWIN-Admin-arm64-v8a.apk
           mv admin-release-optimized/app-armeabi-v7a-release.apk admin-release-optimized/HALAWIN-Admin-armeabi-v7a.apk
+      - name: Align android-latest tag with the exact build commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git tag -f android-latest "$GITHUB_SHA"
+          git push origin refs/tags/android-latest --force
       - name: Publish latest APKs and API bundle
         uses: softprops/action-gh-release@v2
         with:
