@@ -16,7 +16,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   final AudioPlayer _player = AudioPlayer();
   final RTCVideoRenderer _renderer = RTCVideoRenderer();
   RTCPeerConnection? _peer;
-  String? _sfuSessionToken;
   String? _autoSfuAttemptKey;
   Timer? _signalTimer;
   Timer? _roomSyncTimer;
@@ -145,6 +144,13 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     setState(() { _rtcConnecting = true; _error = null; });
     RTCPeerConnection? peer;
     try {
+      final iceConfig = await widget.auth.getLiveRoomAudioIceServers();
+      final iceServers = iceConfig['iceServers'] is List
+          ? (iceConfig['iceServers'] as List)
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList()
+          : <Map<String, dynamic>>[{'urls': 'stun:stun.cloudflare.com:3478'}];
       final response = await widget.auth.subscribeLiveRoomAudio();
       final offer = response['sessionDescription'];
       final sessionToken = response['sessionToken']?.toString() ?? '';
@@ -152,14 +158,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         throw Exception('لم يستلم التطبيق بيانات اتصال صوتية صالحة.');
       }
       peer = await createPeerConnection({
-        'iceServers': [
-          {'urls': 'stun:stun.cloudflare.com:3478'},
-          {'urls': 'stun:stun.l.google.com:19302'},
-        ],
+        'iceServers': iceServers,
         'sdpSemantics': 'unified-plan',
       });
       _peer = peer;
-      _sfuSessionToken = sessionToken;
       peer.onTrack = (event) async {
         try {
           if (event.streams.isNotEmpty) {
@@ -192,6 +194,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         sessionToken: sessionToken,
         sdp: local.sdp!,
       );
+      if (peer.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+        throw Exception('فشل اتصال الصوت مع خادم البث.');
+      }
       if (peer.connectionState != RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
         final connected = Completer<void>();
         peer.onConnectionState = (state) {
@@ -208,7 +213,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     } catch (error) {
       final failedPeer = _peer ?? peer;
       _peer = null;
-      _sfuSessionToken = null;
       if (failedPeer != null) {
         await failedPeer.close().catchError((_) {});
         await failedPeer.dispose().catchError((_) {});
