@@ -24,7 +24,7 @@ async function broadcastLiveRoomEvent(
       'Authorization': `Bearer ${serviceKey}`,
     },
     body: JSON.stringify({
-      messages: [{ topic: LIVE_ROOM_TOPIC, event, payload }],
+      messages: [{ topic: LIVE_ROOM_TOPIC, event, payload, private: true }],
     }),
   });
   if (!response.ok) {
