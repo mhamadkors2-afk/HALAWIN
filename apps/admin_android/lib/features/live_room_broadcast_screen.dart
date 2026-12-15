@@ -20,6 +20,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   };
 
   MediaStream? _microphone;
+  RTCPeerConnection? _sfuPublisher;
   Timer? _pollTimer;
   Timer? _activityTimer;
   List<Map<String, dynamic>> _liveComments = [];
@@ -202,31 +203,109 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     }
   }
 
+  Future<RTCSessionDescription> _setLocalDescriptionAndWait(
+    RTCPeerConnection peer,
+    RTCSessionDescription description,
+  ) async {
+    final gathered = Completer<void>();
+    peer.onIceGatheringState = (state) {
+      if (state == RTCIceGatheringState.RTCIceGatheringStateComplete && !gathered.isCompleted) {
+        gathered.complete();
+      }
+    };
+    await peer.setLocalDescription(description);
+    if (peer.iceGatheringState != RTCIceGatheringState.RTCIceGatheringStateComplete) {
+      await gathered.future.timeout(const Duration(seconds: 12),
+        onTimeout: () => throw Exception('انتهت مهلة تجهيز اتصال الصوت. تحقق من اتصال الإنترنت.'));
+    }
+    return await peer.getLocalDescription() ?? description;
+  }
+
+  String? _audioMidFromSdp(String? sdp) {
+    if (sdp == null || sdp.isEmpty) return null;
+    final sections = sdp.split(RegExp(r'(?=m=)'));
+    for (final section in sections) {
+      if (!section.startsWith('m=audio')) continue;
+      final match = RegExp(r'(?:^|\\r?\\n)a=mid:([^\\r\\n]+)').firstMatch(section);
+      if (match != null) return match.group(1)?.trim();
+    }
+    return null;
+  }
+
+  Future<void> _waitForSfuConnection(RTCPeerConnection peer) async {
+    if (peer.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateConnected) return;
+    final connected = Completer<void>();
+    peer.onConnectionState = (state) {
+      if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected && !connected.isCompleted) {
+        connected.complete();
+      } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed && !connected.isCompleted) {
+        connected.completeError(Exception('تعذر إنشاء اتصال آمن مع خادم البث.'));
+      }
+    };
+    await connected.future.timeout(const Duration(seconds: 20),
+      onTimeout: () => throw Exception('لم يكتمل الاتصال بخادم البث خلال المهلة المحددة.'));
+  }
+
   Future<void> _startBroadcast() async {
     if (_starting || _broadcasting) return;
     setState(() { _starting = true; _error = null; });
+    RTCPeerConnection? peer;
     try {
       final roomData = await widget.auth.getLiveRoom();
       final room = roomData['room'];
       if (room is! Map || room['status'] != 'live' || room['admin_only_publish'] != true) {
         throw Exception('افتح الغرفة واجعل حالتها مباشرة مع تفعيل النشر للإدارة أولاً.');
       }
-      final initial = await widget.auth.getLiveRoomSignals();
-      _cursor = _intValue(initial['cursor']);
       _microphone = await navigator.mediaDevices.getUserMedia({
         'audio': {
           'echoCancellation': true,
           'noiseSuppression': true,
           'autoGainControl': true,
+          'sampleRate': 48000,
         },
         'video': false,
       });
-      if (_microphone?.getAudioTracks().isEmpty ?? true) {
-        throw Exception('لم يتم الحصول على مسار صوتي من الميكروفون.');
+      final tracks = _microphone?.getAudioTracks() ?? [];
+      if (tracks.isEmpty) throw Exception('لم يتم الحصول على مسار صوتي من الميكروفون.');
+
+      peer = await createPeerConnection({
+        'iceServers': [
+          {'urls': 'stun:stun.cloudflare.com:3478'},
+          {'urls': 'stun:stun.l.google.com:19302'},
+        ],
+        'sdpSemantics': 'unified-plan',
+      });
+      _sfuPublisher = peer;
+      await peer.addTransceiver(
+        track: tracks.first,
+        init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendOnly),
+      );
+      final offer = await peer.createOffer();
+      final local = await _setLocalDescriptionAndWait(peer, offer);
+      final mid = _audioMidFromSdp(local.sdp);
+      if (mid == null || local.sdp == null) {
+        throw Exception('تعذر تحديد مسار الميكروفون لإرساله إلى خادم البث.');
       }
+
+      final published = await widget.auth.publishLiveRoomAudio(sdp: local.sdp!, mid: mid);
+      final answer = published['sessionDescription'];
+      if (answer is! Map || answer['type'] != 'answer' || answer['sdp'] is! String) {
+        throw Exception('لم يرجع خادم البث وصف اتصال صالحاً.');
+      }
+      await peer.setRemoteDescription(RTCSessionDescription(
+        answer['sdp'].toString(),
+        answer['type'].toString(),
+      ));
+      await _waitForSfuConnection(peer);
       if (!mounted) return;
+
       _activityCursor = null;
-      setState(() { _broadcasting = true; _liveComments = []; _liveGifts = []; _liveReactions = []; });
+      setState(() {
+        _broadcasting = true;
+        _liveComments = [];
+        _liveGifts = [];
+        _liveReactions = [];
+      });
       await widget.auth.subscribeLiveRoomComments(
         onComment: _handleLiveComment,
         onBan: _handleCommentBan,
@@ -234,9 +313,14 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       await _refreshLiveActivity();
       if (!_broadcasting || !mounted) return;
       _activityTimer = Timer.periodic(const Duration(seconds: 2), (_) => _refreshLiveActivity());
-      _pollTimer = Timer.periodic(const Duration(milliseconds: 900), (_) => _pollSignals());
-      await _pollSignals();
     } catch (e) {
+      await widget.auth.stopLiveRoomAudio().catchError((_) {});
+      final failedPeer = _sfuPublisher ?? peer;
+      _sfuPublisher = null;
+      if (failedPeer != null) {
+        await failedPeer.close().catchError((_) {});
+        await failedPeer.dispose().catchError((_) {});
+      }
       await _releaseMedia();
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -411,15 +495,15 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   }
 
   Future<void> _stopBroadcast({bool notify = true}) async {
-    final questionEnabled = _questionEnabled;
-    final questionText = _questionTextController.text.trim();
     _pollTimer?.cancel();
     _pollTimer = null;
     await widget.auth.unsubscribeLiveRoomComments();
     _activityTimer?.cancel();
     _activityTimer = null;
     if (notify && _broadcasting) {
-      await widget.auth.sendLiveRoomSignal(eventType: 'leave', payload: {'reason': 'broadcast_stopped'}).catchError((_) {});
+      await widget.auth.stopLiveRoomAudio().catchError((error) {
+        if (mounted) setState(() => _error = 'تعذر إنهاء جلسة الصوت على الخادم: $error');
+      });
       try {
         final data = await widget.auth.getLiveRoom();
         final room = data['room'];
@@ -433,13 +517,19 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
             allowReactions: room['allow_reactions'] == true,
             allowGifts: room['allow_gifts'] == true,
             streamUrl: room['stream_url']?.toString() ?? '',
-            questionEnabled: questionEnabled,
-            questionText: questionText,
+            questionEnabled: _questionEnabled,
+            questionText: _questionTextController.text.trim(),
           );
         }
       } catch (_) {
-        // A temporary network loss must not prevent local microphone teardown.
+        // Keep local media teardown independent from room-state updates.
       }
+    }
+    final peer = _sfuPublisher;
+    _sfuPublisher = null;
+    if (peer != null) {
+      await peer.close().catchError((_) {});
+      await peer.dispose().catchError((_) {});
     }
     final ids = _peers.keys.toList();
     for (final id in ids) {
@@ -573,7 +663,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
               Text(_broadcasting ? (_muted ? 'الميكروفون مكتوم' : 'أنت المتحدث الآن') : 'جاهز لبدء البث',
                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 20)),
               const SizedBox(height: 7),
-              Text('المستمعون المتصلون: ${_peers.length} / 8',
+              Text('البث موحّد عبر Cloudflare Realtime SFU',
                 style: const TextStyle(color: Colors.white70, fontSize: 13)),
               const SizedBox(height: 22),
               if (!_broadcasting)
@@ -618,9 +708,9 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
               const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('المستمعون', style: TextStyle(fontWeight: FontWeight.w900)),
                 SizedBox(height: 3),
-                Text('اتصالات صوتية مباشرة عبر WebRTC', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                Text('توزيع صوتي عبر خادم SFU', style: TextStyle(fontSize: 11, color: Colors.grey)),
               ])),
-              Text('${_peers.length} / 8', style: const TextStyle(fontWeight: FontWeight.w900, color: violet)),
+              Text('SFU', style: const TextStyle(fontWeight: FontWeight.w900, color: violet)),
             ]),
           ),
           if (_peers.isNotEmpty) ...[
