@@ -86,7 +86,7 @@ jobs:
                   continue
               source = path.read_text()
               if "signingConfig" not in source:
-                  match = re.search(r"(?m)^(\\s*)release\\s*\\{\\s*$", source)
+                  match = re.search(r"(?m)^(\s*)release\s*\{\s*$", source)
                   if not match:
                       raise SystemExit(f"Could not locate release buildType in {path}")
                   source = source[:match.end()] + "\\n" + line + source[match.end():]
@@ -174,7 +174,7 @@ jobs:
                   continue
               source = path.read_text()
               if "signingConfig" not in source:
-                  match = re.search(r"(?m)^(\\s*)release\\s*\\{\\s*$", source)
+                  match = re.search(r"(?m)^(\s*)release\s*\{\s*$", source)
                   if not match:
                       raise SystemExit(f"Could not locate release buildType in {path}")
                   source = source[:match.end()] + "\\n" + line + source[match.end():]
