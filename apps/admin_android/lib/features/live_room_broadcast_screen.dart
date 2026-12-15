@@ -226,7 +226,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     final sections = sdp.split(RegExp(r'(?=m=)'));
     for (final section in sections) {
       if (!section.startsWith('m=audio')) continue;
-      final match = RegExp(r'(?:^|\\r?\\n)a=mid:([^\\r\\n]+)').firstMatch(section);
+      final match = RegExp(r'(?:^|\r?\n)a=mid:([^\r\n]+)').firstMatch(section);
       if (match != null) return match.group(1)?.trim();
     }
     return null;
