@@ -2015,6 +2015,24 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     return c.json({roomLive:true,comments:[],gifts:gifts.rows,reactions:reactions.rows,nextCursor});
   });
 
+  routes.get('/api/v1/admin/live-room/bans', async (c) => {
+    if (!pool) return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'rooms.manage'))return c.json({error:'forbidden'},403);
+    const room=await pool.query("SELECT id FROM public.live_rooms WHERE code='main' LIMIT 1");
+    if(!room.rows[0])return c.json({error:'room_not_found'},404);
+    const result=await pool.query(
+      `SELECT b.user_id,b.reason,b.created_at,p.display_name,p.public_id
+       FROM public.live_room_comment_bans b
+       LEFT JOIN public.user_profiles p ON p.user_id=b.user_id
+       WHERE b.room_id=$1::uuid AND b.revoked_at IS NULL
+       ORDER BY b.created_at DESC LIMIT 200`,
+      [room.rows[0].id],
+    );
+    return c.json({bans:result.rows});
+  });
+
   routes.post('/api/v1/admin/live-room/users/:userId/ban', async (c) => {
     if (!pool) return c.json({error:'service_not_configured'},503);
     const actor=await adminId(c,jwks,issuer);
