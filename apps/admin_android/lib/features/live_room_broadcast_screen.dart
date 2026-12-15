@@ -33,6 +33,10 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   bool _starting = false;
   bool _polling = false;
   String? _error;
+  Map<String, dynamic> _roomSettings = {};
+  final TextEditingController _questionTextController = TextEditingController();
+  bool _questionEnabled = false;
+  bool _savingQuestion = false;
 
   int _intValue(dynamic value, {int fallback = 0}) {
     if (value is num) return value.toInt();
@@ -50,9 +54,115 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _loadRoomSettings();
+  }
+
+  @override
   void dispose() {
+    _questionTextController.dispose();
+    unawaited(widget.auth.unsubscribeLiveRoomComments());
     unawaited(_stopBroadcast(notify: true));
     super.dispose();
+  }
+
+  Future<void> _loadRoomSettings() async {
+    try {
+      final data = await widget.auth.getLiveRoom();
+      final room = data['room'];
+      if (!mounted || room is! Map) return;
+      setState(() {
+        _roomSettings = Map<String, dynamic>.from(room);
+        _questionEnabled = _roomSettings['question_enabled'] == true;
+        _questionTextController.text = _roomSettings['question_text']?.toString() ?? '';
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _saveQuestionSettings(bool enabled) async {
+    final text = _questionTextController.text.trim();
+    if (enabled && text.isEmpty) {
+      setState(() => _error = 'اكتب نص فقرة الأسئلة قبل تفعيلها.');
+      return;
+    }
+    setState(() { _savingQuestion = true; _error = null; });
+    try {
+      final room = _roomSettings;
+      final response = await widget.auth.saveLiveRoom(
+        title: room['title']?.toString() ?? 'غرفة هلا وين',
+        description: room['description']?.toString() ?? '',
+        status: room['status']?.toString() ?? 'closed',
+        adminOnlyPublish: room['admin_only_publish'] == true,
+        allowComments: room['allow_comments'] == true,
+        allowReactions: room['allow_reactions'] == true,
+        allowGifts: room['allow_gifts'] == true,
+        streamUrl: room['stream_url']?.toString() ?? '',
+        questionEnabled: enabled,
+        questionText: text,
+      );
+      final updated = response['room'];
+      if (mounted) setState(() {
+        _questionEnabled = enabled;
+        if (updated is Map) _roomSettings = Map<String, dynamic>.from(updated);
+      });
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(enabled ? 'تم تفعيل فقرة الأسئلة.' : 'تم إيقاف فقرة الأسئلة.')),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _savingQuestion = false);
+    }
+  }
+
+  void _handleLiveComment(Map<String, dynamic> comment) {
+    if (!mounted || !_broadcasting) return;
+    final id = comment['id']?.toString();
+    if (id == null || _liveComments.any((row) => row['id']?.toString() == id)) return;
+    setState(() {
+      _liveComments = [..._liveComments, comment];
+      if (_liveComments.length > 200) _liveComments = _liveComments.sublist(_liveComments.length - 200);
+    });
+  }
+
+  void _handleCommentBan(String userId, bool banned) {
+    if (!mounted) return;
+    if (banned) setState(() => _liveComments.removeWhere((row) => row['user_id']?.toString() == userId));
+  }
+
+  Future<void> _banUser(Map<String, dynamic> row) async {
+    final userId = row['user_id']?.toString() ?? '';
+    if (userId.isEmpty) return;
+    final controller = TextEditingController(text: 'مخالفة قواعد الغرفة');
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('منع المستخدم من التعليق'),
+        content: TextField(
+          controller: controller,
+          maxLength: 500,
+          minLines: 2,
+          maxLines: 4,
+          decoration: const InputDecoration(labelText: 'سبب الحظر'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('تأكيد الحظر')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (reason == null || reason.trim().length < 3) return;
+    try {
+      await widget.auth.banLiveRoomUser(userId: userId, reason: reason);
+      if (mounted) {
+        setState(() => _liveComments.removeWhere((item) => item['user_id']?.toString() == userId));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم منع المستخدم من التعليق.')));
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    }
   }
 
   Future<void> _startBroadcast() async {
@@ -80,6 +190,10 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       if (!mounted) return;
       _activityCursor = null;
       setState(() { _broadcasting = true; _liveComments = []; _liveGifts = []; _liveReactions = []; });
+      await widget.auth.subscribeLiveRoomComments(
+        onComment: _handleLiveComment,
+        onBan: _handleCommentBan,
+      );
       await _refreshLiveActivity();
       if (!_broadcasting || !mounted) return;
       _activityTimer = Timer.periodic(const Duration(seconds: 2), (_) => _refreshLiveActivity());
@@ -265,6 +379,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   Future<void> _stopBroadcast({bool notify = true}) async {
     _pollTimer?.cancel();
     _pollTimer = null;
+    await widget.auth.unsubscribeLiveRoomComments();
     _activityTimer?.cancel();
     _activityTimer = null;
     if (notify && _broadcasting) {
@@ -479,6 +594,45 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
               label: Text('مستمع ${id.substring(0, id.length > 6 ? 6 : id.length)}'),
             )).toList()),
           ],
+          Container(
+            margin: const EdgeInsets.only(top: 14),
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: violet.withValues(alpha: .25)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                const Icon(Icons.quiz_rounded, color: Color(0xFFFFB547)),
+                const SizedBox(width: 8),
+                const Expanded(child: Text('فقرة الأسئلة', style: TextStyle(fontWeight: FontWeight.w900))),
+                Switch(
+                  value: _questionEnabled,
+                  onChanged: _savingQuestion ? null : _saveQuestionSettings,
+                ),
+              ]),
+              TextField(
+                controller: _questionTextController,
+                maxLength: 300,
+                minLines: 1,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'النص الذي سيظهر للمستخدمين',
+                  hintText: 'مثلاً: اطرح سؤالك على مقدم الغرفة',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  onPressed: _savingQuestion ? null : () => _saveQuestionSettings(_questionEnabled),
+                  icon: const Icon(Icons.save_rounded),
+                  label: Text(_savingQuestion ? 'جارٍ الحفظ...' : 'حفظ فقرة الأسئلة'),
+                ),
+              ),
+            ]),
+          ),
           if (_broadcasting) ...[
             const SizedBox(height: 18),
             Container(
@@ -530,7 +684,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
                               leading: const CircleAvatar(radius: 16, child: Icon(Icons.person_outline_rounded, size: 17)),
                               title: Text(row['display_name']?.toString() ?? 'عضو', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
                               subtitle: Text(row['body']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
-                              trailing: const Icon(Icons.chat_bubble_outline_rounded, size: 16, color: violet),
+                              trailing: IconButton(tooltip: 'منع المستخدم من التعليق', onPressed: () => _banUser(row), icon: const Icon(Icons.block_rounded, size: 18, color: Color(0xFFB83D55))),
                             );
                           }
                           if (type == 'gift') {
@@ -555,7 +709,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
                           leading: const CircleAvatar(radius: 16, child: Icon(Icons.person_outline_rounded, size: 17)),
                           title: Text(row['display_name']?.toString() ?? 'عضو', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
                           subtitle: Text(row['body']?.toString() ?? '', maxLines: 3, overflow: TextOverflow.ellipsis),
-                          trailing: row['moderation_status'] == 'visible' ? const Icon(Icons.check_circle, color: Colors.green, size: 16) : const Icon(Icons.visibility_off, size: 16),
+                          trailing: IconButton(tooltip: 'منع المستخدم من التعليق', onPressed: () => _banUser(row), icon: const Icon(Icons.block_rounded, color: Color(0xFFB83D55), size: 18)),
                         ), 'لا توجد تعليقات في هذه الجلسة.'),
                         _activityList(_liveGifts, (row) => ListTile(
                           dense: true,
