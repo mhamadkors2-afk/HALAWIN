@@ -375,6 +375,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       final isLive = room['status'] == 'live';
       setState(() {
         _room = room;
+        _commentBanned = data['commentBanned'] == true;
         _gifts = isLive ? _rows(data['gifts']) : <Map<String, dynamic>>[];
         _reactions = isLive ? _rows(data['reactions']) : <Map<String, dynamic>>[];
         if (!isLive) _comments = [];
