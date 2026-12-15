@@ -37,6 +37,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   List<Map<String, dynamic>> _catalog = [];
   final GlobalKey _commentsKey = GlobalKey();
   final GlobalKey _giftsKey = GlobalKey();
+  final List<OverlayEntry> _heartEntries = [];
+  final List<Timer> _heartTimers = [];
 
   @override
   void initState() {
@@ -49,6 +51,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   @override
   void dispose() {
     _roomSyncTimer?.cancel();
+    for (final timer in _heartTimers) { timer.cancel(); }
+    for (final entry in _heartEntries) { entry.remove(); }
     unawaited(widget.auth.unsubscribeLiveRoomComments());
     _comment.dispose();
     _player.dispose();
@@ -398,11 +402,39 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     } catch (_) {}
   }
 
+  void _showFloatingHeart() {
+    final overlay = Overlay.of(context);
+    late final OverlayEntry entry;
+    entry = OverlayEntry(builder: (context) => Positioned(
+      right: 28,
+      bottom: 112,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 1150),
+        builder: (context, value, child) => Transform.translate(
+          offset: Offset(0, -190 * value),
+          child: Opacity(opacity: (1 - value).clamp(0, 1),
+            child: Transform.scale(scale: .65 + value * .6, child: child)),
+        ),
+        child: const Icon(Icons.favorite_rounded, color: Color(0xFFFF4E87), size: 38),
+      ),
+    ));
+    _heartEntries.add(entry);
+    overlay.insert(entry);
+    final timer = Timer(const Duration(milliseconds: 1250), () {
+      if (_heartEntries.remove(entry)) entry.remove();
+    });
+    _heartTimers.add(timer);
+  }
+
   Future<void> _react(String code) async {
+    if (code == 'heart') _showFloatingHeart();
     try {
       await widget.auth.sendLiveReaction(code);
       await _refreshRoomActivity();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال الملصق التفاعلي.')));
+      if (mounted && code != 'heart') {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال التفاعل.')));
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     }
