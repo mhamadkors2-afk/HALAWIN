@@ -17,6 +17,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   final RTCVideoRenderer _renderer = RTCVideoRenderer();
   RTCPeerConnection? _peer;
   Timer? _signalTimer;
+  Timer? _roomSyncTimer;
   int _signalCursor = 0;
   String? _adminId;
   bool _rtcListening = false;
@@ -42,10 +43,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     super.initState();
     _renderer.initialize();
     _refresh();
+    _roomSyncTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshRoomActivity());
   }
 
   @override
   void dispose() {
+    _roomSyncTimer?.cancel();
     unawaited(widget.auth.unsubscribeLiveRoomComments());
     _comment.dispose();
     _player.dispose();
@@ -368,11 +371,29 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       final room = data['room'] is Map
           ? Map<String, dynamic>.from(data['room'] as Map)
           : <String, dynamic>{};
+      final wasLive = _room['status'] == 'live';
+      final isLive = room['status'] == 'live';
       setState(() {
         _room = room;
-        _gifts = room['status'] == 'live' ? _rows(data['gifts']) : <Map<String, dynamic>>[];
-        _reactions = room['status'] == 'live' ? _rows(data['reactions']) : <Map<String, dynamic>>[];
+        _gifts = isLive ? _rows(data['gifts']) : <Map<String, dynamic>>[];
+        _reactions = isLive ? _rows(data['reactions']) : <Map<String, dynamic>>[];
+        if (!isLive) _comments = [];
       });
+      if (isLive && !wasLive) {
+        if (_myUserId == null) {
+          try {
+            final me = await widget.auth.getCurrentUser();
+            final user = me['user'];
+            if (user is Map) _myUserId = user['id']?.toString();
+          } catch (_) {}
+        }
+        await widget.auth.subscribeLiveRoomComments(
+          onComment: _handleLiveComment,
+          onBan: _handleCommentBan,
+        );
+      } else if (!isLive && wasLive) {
+        await widget.auth.unsubscribeLiveRoomComments();
+      }
     } catch (_) {}
   }
 
