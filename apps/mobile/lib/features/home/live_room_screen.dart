@@ -459,7 +459,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       const SizedBox(height: 6),
                       Text(item['title']?.toString() ?? 'هدية', maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11)),
-                      Text('\${item['token_cost'] ?? 0} توكن', style: const TextStyle(color: Color(0xFF35F4E2), fontSize: 10)),
+                      Text('${item['token_cost'] ?? 0} توكن', style: const TextStyle(color: Color(0xFF35F4E2), fontSize: 10)),
                     ]),
                   ),
                 );
