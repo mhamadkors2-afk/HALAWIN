@@ -16,7 +16,7 @@ class HalawinApp extends StatelessWidget {
   static const Color midnight = Color(0xFF17152F);
   static const Color purple = Color(0xFF7548E8);
   static const Color gold = Color(0xFFFFB547);
-  static const Color teal = Color(0xFF21D4C2);
+  static const Color teal = Color(0xFF35F4E2);
   static const Color lightBackground = Color(0xFFF4F3FA);
   static const Color darkBackground = Color(0xFF100F1B);
   static const Color darkSurface = Color(0xFF1B1930);
