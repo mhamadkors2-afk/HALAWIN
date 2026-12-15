@@ -408,6 +408,53 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
   }
 
+  Future<void> _openGiftTray() async {
+    if (_catalog.isEmpty) return;
+    final gift = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      backgroundColor: const Color(0xFF17152F),
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('اختر هدية', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 18)),
+            const SizedBox(height: 12),
+            Flexible(child: GridView.builder(
+              shrinkWrap: true,
+              itemCount: _catalog.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.05,
+              ),
+              itemBuilder: (context, index) {
+                final item = _catalog[index];
+                return InkWell(
+                  borderRadius: BorderRadius.circular(15),
+                  onTap: () => Navigator.pop(sheetContext, item),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white10,
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(color: const Color(0xFFFFC65C).withValues(alpha: .55)),
+                    ),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(_giftIcon(item['icon_key']?.toString()), color: const Color(0xFFFFC65C), size: 29),
+                      const SizedBox(height: 6),
+                      Text(item['title']?.toString() ?? 'هدية', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11)),
+                      Text('\${item['token_cost'] ?? 0} توكن', style: const TextStyle(color: Color(0xFF35F4E2), fontSize: 10)),
+                    ]),
+                  ),
+                );
+              },
+            )),
+          ]),
+        ),
+      ),
+    );
+    if (gift != null && mounted) await _sendGift(gift);
+  }
+
   Future<void> _sendGift(Map<String, dynamic> gift) async {
     final controller = TextEditingController(text: '1');
     final quantity = await showDialog<int>(
@@ -828,48 +875,57 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 Offstage(offstage: true, child: SizedBox(width: 1, height: 1, child: RTCVideoView(_renderer))),
               ],
             ),
-      bottomNavigationBar: live && allowComments && !_commentBanned && !_loading
+      bottomNavigationBar: live
           ? SafeArea(
               child: Container(
-                padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: .5))),
+                  color: const Color(0xFF17182D),
+                  border: Border(top: BorderSide(color: Colors.white24)),
+                  boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 16, offset: Offset(0, -4))],
                 ),
                 child: Row(children: [
                   Expanded(
                     child: TextField(
                       controller: _comment,
+                      enabled: allowComments && !_commentBanned,
                       maxLength: 500,
                       minLines: 1,
-                      maxLines: 3,
+                      maxLines: 1,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _sendComment(),
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
                       decoration: InputDecoration(
-                        hintText: 'اكتب تعليقك...',
+                        hintText: _commentBanned ? 'التعليق موقوف لحسابك' : 'اكتب تعليقك...',
+                        hintStyle: const TextStyle(color: Colors.white54),
                         counterText: '',
                         filled: true,
-                        fillColor: theme.colorScheme.surfaceContainerHighest.withValues(alpha: .55),
+                        fillColor: const Color(0xFF292A42),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
                       ),
                     ),
                   ),
-                  if (allowReactions)
-                    IconButton(
-                      tooltip: 'إرفاق ملصق تفاعلي',
-                      onPressed: live ? _openStickerPicker : null,
-                      icon: const Icon(Icons.add_reaction_rounded, color: violet, size: 25),
-                    ),
                   const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'إرسال هدية',
+                    onPressed: allowGifts && !_busy ? _openGiftTray : null,
+                    icon: const Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFC65C), size: 27),
+                  ),
                   Material(
-                    color: violet,
+                    color: const Color(0xFF292A42),
                     shape: const CircleBorder(),
                     child: IconButton(
-                      tooltip: 'إرسال',
-                      onPressed: _sendingComment ? null : _sendComment,
-                      icon: Icon(_sendingComment ? Icons.check_rounded : Icons.send_rounded, color: Colors.white),
+                      tooltip: 'إرسال قلب',
+                      onPressed: allowReactions ? () => _react('heart') : null,
+                      icon: const Icon(Icons.favorite_rounded, color: Color(0xFFFF4E87), size: 25),
                     ),
+                  ),
+                  const SizedBox(width: 2),
+                  IconButton(
+                    tooltip: 'إرسال التعليق',
+                    onPressed: _sendingComment || !allowComments || _commentBanned ? null : _sendComment,
+                    icon: Icon(_sendingComment ? Icons.hourglass_top_rounded : Icons.send_rounded, color: const Color(0xFF35F4E2)),
                   ),
                 ]),
               ),
