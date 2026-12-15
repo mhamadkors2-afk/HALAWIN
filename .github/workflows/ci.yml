@@ -89,7 +89,7 @@ jobs:
                   match = re.search(r"(?m)^(\s*)release\s*\{\s*$", source)
                   if not match:
                       raise SystemExit(f"Could not locate release buildType in {path}")
-                  source = source[:match.end()] + "\\n" + line + source[match.end():]
+                  source = source[:match.end()] + chr(10) + line + source[match.end():]
                   path.write_text(source)
               print(f"Release signing configured in {path}")
           PY
