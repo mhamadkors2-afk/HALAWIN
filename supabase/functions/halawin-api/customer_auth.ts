@@ -6,6 +6,19 @@ import type { Pool } from 'npm:pg@8.13.1';
 
 const ISSUER = 'halawin-customer-auth';
 const AUDIENCE = 'halawin-mobile';
+const LIVE_ROOM_TOPIC = 'halawin:live:main';
+
+async function broadcastLiveRoomEvent(
+  pool: Pool,
+  event: string,
+  payload: Record<string, unknown>,
+): Promise<void> {
+  await pool.query(
+    'SELECT realtime.send($1::jsonb,$2,$3,true)',
+    [JSON.stringify(payload), event, LIVE_ROOM_TOPIC],
+  );
+}
+
 let signingKeyCache: Uint8Array | null = null;
 
 async function signingKey(pool: Pool): Promise<Uint8Array> {
@@ -1965,27 +1978,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
       : startedAt;
     const cursorResult = await pool.query('SELECT clock_timestamp() AS cursor');
     const nextCursor = cursorResult.rows[0].cursor;
-    const [comments, gifts, reactions] = await Promise.all([
-      pool.query(
-        `SELECT c.id,c.body,c.moderation_status,c.created_at,p.display_name,p.public_id,
-                sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
-                sub.badge_key_snapshot AS membership_badge_key,sub.badge_color_snapshot AS membership_badge_color,
-                sub.comment_style_snapshot AS membership_comment_style,
-                sub.profile_frame_key_snapshot AS profile_frame_key,
-                sub.comment_frame_key_snapshot AS comment_frame_key
-         FROM public.live_room_comments c
-         LEFT JOIN public.user_profiles p ON p.user_id=c.user_id
-         LEFT JOIN LATERAL (
-           SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,
-                  s.comment_style_snapshot,s.profile_frame_key_snapshot,s.comment_frame_key_snapshot
-           FROM public.user_subscriptions s
-           WHERE s.user_id=c.user_id AND s.status='active' AND s.ends_at>now()
-           ORDER BY s.ends_at DESC LIMIT 1
-         ) sub ON true
-         WHERE c.room_id=$1::uuid AND c.created_at >= $2::timestamptz
-         ORDER BY c.created_at DESC LIMIT 5000`,
-        [roomId, since],
-      ),
+    const [gifts,reactions] = await Promise.all([
       pool.query(
         `SELECT g.id,g.quantity,g.total_tokens::text,g.created_at,p.display_name,
                 cat.title AS gift_title,cat.icon_key
@@ -1994,7 +1987,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
          LEFT JOIN public.user_profiles p ON p.user_id=g.sender_user_id
          WHERE g.room_id=$1::uuid AND g.created_at >= $2::timestamptz
          ORDER BY g.created_at DESC LIMIT 1000`,
-        [roomId, since],
+        [roomId,since],
       ),
       pool.query(
         `SELECT r.id,r.reaction_code,r.created_at,p.display_name,p.public_id
@@ -2002,40 +1995,65 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
          LEFT JOIN public.user_profiles p ON p.user_id=r.user_id
          WHERE r.room_id=$1::uuid AND r.created_at >= $2::timestamptz
          ORDER BY r.created_at DESC LIMIT 5000`,
-        [roomId, since],
+        [roomId,since],
       ),
     ]);
-    return c.json({ roomLive: true, comments: comments.rows.reverse(), gifts: gifts.rows, reactions: reactions.rows, nextCursor });
+    return c.json({roomLive:true,comments:[],gifts:gifts.rows,reactions:reactions.rows,nextCursor});
   });
 
-  routes.post('/api/v1/admin/live-room/comments/:commentId/moderate', async (c) => {
-    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
-    const actor = await adminId(c, jwks, issuer);
-    if (!actor) return c.json({ error: 'unauthorized' }, 401);
-    if (!await can(pool, actor, 'rooms.manage')) return c.json({ error: 'forbidden' }, 403);
-    const commentId = Number(c.req.param('commentId'));
-    const body = await c.req.json().catch(() => null) as any;
-    const status = String(body?.status ?? '');
-    if (!Number.isSafeInteger(commentId) || commentId <= 0 ||
-        !['visible', 'hidden', 'removed'].includes(status)) {
-      return c.json({ error: 'validation_error' }, 400);
-    }
-    const room = await pool.query("SELECT id FROM public.live_rooms WHERE code='main' LIMIT 1");
-    if (!room.rows[0]) return c.json({ error: 'room_not_found' }, 404);
-    const result = await pool.query(
-      `UPDATE public.live_room_comments
-       SET moderation_status=$1
-       WHERE id=$2 AND room_id=$3::uuid
-       RETURNING id,moderation_status`,
-      [status, commentId, room.rows[0].id],
+  routes.post('/api/v1/admin/live-room/users/:userId/ban', async (c) => {
+    if (!pool) return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'rooms.manage'))return c.json({error:'forbidden'},403);
+    const userId=c.req.param('userId');
+    if(!/^[0-9a-f-]{36}$/i.test(userId))return c.json({error:'validation_error'},400);
+    const body=await c.req.json().catch(()=>null) as any;
+    const reason=typeof body?.reason==='string'?body.reason.trim():'';
+    if(reason.length<3||reason.length>500)return c.json({error:'validation_error'},400);
+    const room=await pool.query("SELECT id FROM public.live_rooms WHERE code='main' LIMIT 1");
+    if(!room.rows[0])return c.json({error:'room_not_found'},404);
+    const target=await pool.query("SELECT id FROM public.app_users WHERE id=$1::uuid",[userId]);
+    if(!target.rowCount)return c.json({error:'user_not_found'},404);
+    const result=await pool.query(
+      `INSERT INTO public.live_room_comment_bans(room_id,user_id,banned_by,reason)
+       VALUES($1::uuid,$2::uuid,$3::uuid,$4)
+       ON CONFLICT(room_id,user_id) WHERE revoked_at IS NULL
+       DO UPDATE SET reason=EXCLUDED.reason,banned_by=EXCLUDED.banned_by,created_at=now()
+       RETURNING user_id,created_at`,
+      [room.rows[0].id,userId,actor,reason],
     );
-    if (!result.rowCount) return c.json({ error: 'comment_not_found' }, 404);
     await pool.query(
       `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
-       VALUES($1::uuid,$2,'live_room_comment',$3,$4::jsonb)`,
-      [actor, `live_room.comment_${status}`, String(commentId), JSON.stringify({ moderationStatus: status })],
+       VALUES($1::uuid,'live_room.comment_user_banned','app_user',$2,$3::jsonb)`,
+      [actor,userId,JSON.stringify({reason})],
     );
-    return c.json({ comment: result.rows[0] });
+    await broadcastLiveRoomEvent(pool,'comment_ban',{user_id:userId,banned:true});
+    return c.json({success:true,ban:result.rows[0]});
+  });
+
+  routes.post('/api/v1/admin/live-room/users/:userId/unban', async (c) => {
+    if (!pool) return c.json({error:'service_not_configured'},503);
+    const actor=await adminId(c,jwks,issuer);
+    if(!actor)return c.json({error:'unauthorized'},401);
+    if(!await can(pool,actor,'rooms.manage'))return c.json({error:'forbidden'},403);
+    const userId=c.req.param('userId');
+    if(!/^[0-9a-f-]{36}$/i.test(userId))return c.json({error:'validation_error'},400);
+    const room=await pool.query("SELECT id FROM public.live_rooms WHERE code='main' LIMIT 1");
+    if(!room.rows[0])return c.json({error:'room_not_found'},404);
+    const result=await pool.query(
+      `UPDATE public.live_room_comment_bans SET revoked_at=now(),revoked_by=$3::uuid
+       WHERE room_id=$1::uuid AND user_id=$2::uuid AND revoked_at IS NULL
+       RETURNING user_id`,
+      [room.rows[0].id,userId,actor],
+    );
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'live_room.comment_user_unbanned','app_user',$2,'{}'::jsonb)`,
+      [actor,userId],
+    );
+    await broadcastLiveRoomEvent(pool,'comment_ban',{user_id:userId,banned:false});
+    return c.json({success:true,unbanned:Boolean(result.rowCount)});
   });
 
   routes.put('/api/v1/admin/live-room', async (c) => {
@@ -2052,9 +2070,11 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const allowComments = body?.allowComments === true;
     const allowReactions = body?.allowReactions === true;
     const allowGifts = body?.allowGifts === true;
+    const questionEnabled = body?.questionEnabled === true;
+    const questionText = typeof body?.questionText === 'string' ? body.questionText.trim() : '';
     if (!title || title.length > 120 || (description && description.length > 1000) ||
         !['closed','scheduled','live'].includes(status) || typeof adminOnlyPublish !== 'boolean' ||
-        (streamUrl !== null && (typeof streamUrl !== 'string' || streamUrl.length > 2048 ||
+        (questionText.length > 300 || (questionEnabled && !questionText) ||\n        (streamUrl !== null && (typeof streamUrl !== 'string' || streamUrl.length > 2048 ||
           !/^https:\/\//i.test(streamUrl) || !URL.canParse(streamUrl)))) {
       return c.json({ error: 'validation_error' }, 400);
     }
@@ -2066,23 +2086,22 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
       const wasLive = current.rows[0].status === 'live';
       const becomesLive = status === 'live';
       if (wasLive !== becomesLive) {
-        await client.query('DELETE FROM public.live_room_comments WHERE room_id=$1::uuid', [current.rows[0].id]);
         await client.query('DELETE FROM public.live_room_reactions WHERE room_id=$1::uuid', [current.rows[0].id]);
       }
       const result = await client.query(
         `UPDATE public.live_rooms SET title=$1,description=$2,status=$3,
-          admin_only_publish=$4,allow_comments=$5,allow_reactions=$6,allow_gifts=$7,stream_url=$8,
+          admin_only_publish=$4,allow_comments=$5,allow_reactions=$6,allow_gifts=$7,stream_url=$8,\n          question_enabled=$9,question_text=$10,
           started_at=CASE WHEN $3='live' AND status<>'live' THEN now() WHEN $3<>'live' THEN started_at ELSE started_at END,
           ended_at=CASE WHEN status='live' AND $3<>'live' THEN now() WHEN $3='live' THEN NULL ELSE ended_at END,
           updated_at=now()
          WHERE code='main'
-         RETURNING code,title,description,status,admin_only_publish,allow_comments,allow_reactions,allow_gifts,stream_url,started_at,ended_at`,
-        [title,description,status,adminOnlyPublish,allowComments,allowReactions,allowGifts,streamUrl],
+         RETURNING code,title,description,status,admin_only_publish,allow_comments,allow_reactions,allow_gifts,stream_url,started_at,ended_at,question_enabled,question_text`,
+        [title,description,status,adminOnlyPublish,allowComments,allowReactions,allowGifts,streamUrl,questionEnabled,questionEnabled?questionText:null],
       );
       await client.query(
         `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
          VALUES($1::uuid,'live_room.settings_updated','live_room','main',$2::jsonb)`,
-        [actor,JSON.stringify({status,streamUrlConfigured:Boolean(streamUrl),adminOnlyPublish,allowComments,allowReactions,allowGifts,sessionBoundaryChanged:wasLive!==becomesLive})],
+        [actor,JSON.stringify({status,streamUrlConfigured:Boolean(streamUrl),adminOnlyPublish,allowComments,allowReactions,allowGifts,questionEnabled,sessionBoundaryChanged:wasLive!==becomesLive})],
       );
       await client.query('COMMIT');
       return c.json({ room: result.rows[0] });
@@ -2453,53 +2472,50 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const userId=await verifyCustomer(c,pool);
     if(!userId)return c.json({error:'unauthorized'},401);
     const room=await pool.query(
-      `SELECT id,code,title,description,status,admin_only_publish,allow_comments,allow_reactions,allow_gifts,stream_url,started_at
+      `SELECT id,code,title,description,status,admin_only_publish,allow_comments,allow_reactions,allow_gifts,
+              stream_url,started_at,question_enabled,question_text
        FROM public.live_rooms WHERE code='main' LIMIT 1`,
     );
     if(!room.rows[0])return c.json({error:'room_not_found'},404);
-    if (room.rows[0].status !== 'live') {
-      const catalog = await pool.query('SELECT code,title,icon_key,token_cost::text FROM public.gift_catalog WHERE is_active=true ORDER BY sort_order,title');
-      return c.json({room:room.rows[0],comments:[],gifts:[],reactions:[],catalog:catalog.rows});
-    }
-    const [comments,gifts,reactions,catalog]=await Promise.all([
-      pool.query(
-        `SELECT c.id,c.body,c.created_at,p.display_name,p.public_id,
-                sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
-                sub.badge_key_snapshot AS membership_badge_key,sub.badge_color_snapshot AS membership_badge_color,
-                sub.comment_style_snapshot AS membership_comment_style,
-               sub.profile_frame_key_snapshot AS profile_frame_key,
-               sub.comment_frame_key_snapshot AS comment_frame_key
-         FROM public.live_room_comments c
-         LEFT JOIN public.user_profiles p ON p.user_id=c.user_id
-         LEFT JOIN LATERAL (
-           SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,s.comment_style_snapshot,
-                   s.profile_frame_key_snapshot,s.comment_frame_key_snapshot
-           FROM public.user_subscriptions s
-           WHERE s.user_id=c.user_id AND s.status='active' AND s.ends_at>now()
-           ORDER BY s.ends_at DESC LIMIT 1
-         ) sub ON true
-         WHERE c.room_id=$1::uuid AND c.created_at >= $2::timestamptz
-           AND c.moderation_status='visible'
-         ORDER BY c.created_at DESC LIMIT 50`,[room.rows[0].id,room.rows[0].started_at],
-      ),
-      pool.query(
-        `SELECT g.id,g.quantity,g.total_tokens::text,g.created_at,p.display_name,cat.title AS gift_title,cat.icon_key
-         FROM public.live_room_gifts g
-         JOIN public.gift_catalog cat ON cat.id=g.gift_id
-         LEFT JOIN public.user_profiles p ON p.user_id=g.sender_user_id
-         WHERE g.room_id=$1::uuid AND g.created_at >= $2::timestamptz
-         ORDER BY g.created_at DESC LIMIT 30`,[room.rows[0].id,room.rows[0].started_at],
-      ),
-      pool.query(
-        `SELECT r.id,r.reaction_code,r.created_at,p.display_name,p.public_id
-         FROM public.live_room_reactions r
-         LEFT JOIN public.user_profiles p ON p.user_id=r.user_id
-         WHERE r.room_id=$1::uuid AND r.created_at >= $2::timestamptz
-         ORDER BY r.created_at DESC LIMIT 40`,[room.rows[0].id,room.rows[0].started_at],
-      ),
-      pool.query('SELECT code,title,icon_key,token_cost::text FROM public.gift_catalog WHERE is_active=true ORDER BY sort_order,title'),
-    ]);
-    return c.json({room:room.rows[0],comments:comments.rows.reverse(),gifts:gifts.rows,reactions:reactions.rows,catalog:catalog.rows});
+    const gifts = room.rows[0].status === 'live'
+      ? await pool.query(
+          `SELECT g.id,g.quantity,g.total_tokens::text,g.created_at,p.display_name,cat.title AS gift_title,cat.icon_key
+           FROM public.live_room_gifts g
+           JOIN public.gift_catalog cat ON cat.id=g.gift_id
+           LEFT JOIN public.user_profiles p ON p.user_id=g.sender_user_id
+           WHERE g.room_id=$1::uuid AND g.created_at >= $2::timestamptz
+           ORDER BY g.created_at DESC LIMIT 30`,
+          [room.rows[0].id,room.rows[0].started_at],
+        )
+      : { rows: [] };
+    const reactions = room.rows[0].status === 'live'
+      ? await pool.query(
+          `SELECT r.id,r.reaction_code,r.created_at,p.display_name,p.public_id
+           FROM public.live_room_reactions r
+           LEFT JOIN public.user_profiles p ON p.user_id=r.user_id
+           WHERE r.room_id=$1::uuid AND r.created_at >= $2::timestamptz
+           ORDER BY r.created_at DESC LIMIT 40`,
+          [room.rows[0].id,room.rows[0].started_at],
+        )
+      : { rows: [] };
+    const catalog = await pool.query(
+      'SELECT code,title,icon_key,token_cost::text FROM public.gift_catalog WHERE is_active=true ORDER BY sort_order,title',
+    );
+    const ban = room.rows[0].status === 'live'
+      ? await pool.query(
+          `SELECT 1 FROM public.live_room_comment_bans
+           WHERE room_id=$1::uuid AND user_id=$2::uuid AND revoked_at IS NULL LIMIT 1`,
+          [room.rows[0].id,userId],
+        )
+      : { rowCount: 0 };
+    return c.json({
+      room: room.rows[0],
+      comments: [],
+      gifts: gifts.rows,
+      reactions: reactions.rows,
+      catalog: catalog.rows,
+      commentBanned: Boolean(ban.rowCount),
+    });
   });
 
   routes.post('/api/v1/live-room/comments', async (c) => {
@@ -2509,30 +2525,48 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const body=await c.req.json().catch(()=>null) as any;
     const message=typeof body?.body==='string'?body.body.trim():'';
     if(!message||message.length>500)return c.json({error:'validation_error'},400);
-    const room=await pool.query("SELECT id,status,allow_comments FROM public.live_rooms WHERE code='main'");
-    if(!room.rows[0]||room.rows[0].status!=='live'||room.rows[0].allow_comments!==true)return c.json({error:'comments_unavailable'},409);
-    const result=await pool.query(
-      `INSERT INTO public.live_room_comments(room_id,user_id,body)
-       VALUES($1::uuid,$2::uuid,$3) RETURNING id,body,created_at`,
-      [room.rows[0].id,userId,message],
+    const room=await pool.query(
+      `SELECT id,status,allow_comments,started_at FROM public.live_rooms WHERE code='main'`,
     );
+    if(!room.rows[0]||room.rows[0].status!=='live'||room.rows[0].allow_comments!==true)
+      return c.json({error:'comments_unavailable'},409);
+    const banned=await pool.query(
+      `SELECT 1 FROM public.live_room_comment_bans
+       WHERE room_id=$1::uuid AND user_id=$2::uuid AND revoked_at IS NULL LIMIT 1`,
+      [room.rows[0].id,userId],
+    );
+    if(banned.rowCount)return c.json({error:'comments_banned'},403);
     const identity=await pool.query(
       `SELECT p.display_name,p.public_id,
               sub.plan_code_snapshot AS membership_code,sub.plan_title_snapshot AS membership_title,
               sub.badge_key_snapshot AS membership_badge_key,sub.badge_color_snapshot AS membership_badge_color,
               sub.comment_style_snapshot AS membership_comment_style,
-               sub.profile_frame_key_snapshot AS profile_frame_key,
-               sub.comment_frame_key_snapshot AS comment_frame_key
+              sub.profile_frame_key_snapshot AS profile_frame_key,
+              sub.comment_frame_key_snapshot AS comment_frame_key
        FROM public.user_profiles p
        LEFT JOIN LATERAL (
-         SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,s.comment_style_snapshot,
-                   s.profile_frame_key_snapshot,s.comment_frame_key_snapshot
+         SELECT s.plan_code_snapshot,s.plan_title_snapshot,s.badge_key_snapshot,s.badge_color_snapshot,
+                s.comment_style_snapshot,s.profile_frame_key_snapshot,s.comment_frame_key_snapshot
          FROM public.user_subscriptions s
          WHERE s.user_id=p.user_id AND s.status='active' AND s.ends_at>now()
          ORDER BY s.ends_at DESC LIMIT 1
-       ) sub ON true WHERE p.user_id=$1::uuid`,[userId],
+       ) sub ON true WHERE p.user_id=$1::uuid`,
+      [userId],
     );
-    return c.json({comment:{...result.rows[0],...identity.rows[0]}},201);
+    const comment = {
+      id: randomUUID(),
+      user_id: userId,
+      body: message,
+      created_at: new Date().toISOString(),
+      ...(identity.rows[0] ?? { display_name: 'عضو' }),
+    };
+    try {
+      await broadcastLiveRoomEvent(pool,'comment',comment);
+    } catch (error) {
+      console.error('Live room comment broadcast failed',error);
+      return c.json({error:'comment_delivery_failed'},503);
+    }
+    return c.json({success:true,comment},201);
   });
 
   routes.post('/api/v1/live-room/reactions', async (c) => {
