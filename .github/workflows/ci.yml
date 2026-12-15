@@ -105,12 +105,12 @@ jobs:
               if not path.exists():
                   continue
               source = path.read_text()
-              updated = re.sub(r"(?m)^(\\s*)minSdk\\s*=\\s*flutter\\.minSdkVersion\\s*$", r"\\g<1>minSdk = 24", source)
-              updated = re.sub(r"(?m)^(\\s*)minSdkVersion\\s+flutter\\.minSdkVersion\\s*$", r"\\g<1>minSdkVersion 24", updated)
+              updated = re.sub(r"(?m)^(\s*)minSdk\s*=\s*flutter\.minSdkVersion\s*$", r"\g<1>minSdk = 24", source)
+              updated = re.sub(r"(?m)^(\s*)minSdkVersion\s+flutter\.minSdkVersion\s*$", r"\g<1>minSdkVersion 24", updated)
               if updated != source:
                   path.write_text(updated)
                   found = True
-              if re.search(r"(?m)^\\s*minSdk\\s*=\\s*24\\s*$", updated) or re.search(r"(?m)^\\s*minSdkVersion\\s+24\\s*$", updated):
+              if re.search(r"(?m)^\s*minSdk\s*=\s*24\s*$", updated) or re.search(r"(?m)^\s*minSdkVersion\s+24\s*$", updated):
                   found = True
           if not found:
               raise SystemExit("Could not set Android minSdk to API 24")
@@ -213,12 +213,12 @@ jobs:
               if not path.exists():
                   continue
               source = path.read_text()
-              updated = re.sub(r"(?m)^(\\s*)minSdk\\s*=\\s*flutter\\.minSdkVersion\\s*$", r"\\g<1>minSdk = 24", source)
-              updated = re.sub(r"(?m)^(\\s*)minSdkVersion\\s+flutter\\.minSdkVersion\\s*$", r"\\g<1>minSdkVersion 24", updated)
+              updated = re.sub(r"(?m)^(\s*)minSdk\s*=\s*flutter\.minSdkVersion\s*$", r"\g<1>minSdk = 24", source)
+              updated = re.sub(r"(?m)^(\s*)minSdkVersion\s+flutter\.minSdkVersion\s*$", r"\g<1>minSdkVersion 24", updated)
               if updated != source:
                   path.write_text(updated)
                   found = True
-              if re.search(r"(?m)^\\s*minSdk\\s*=\\s*24\\s*$", updated) or re.search(r"(?m)^\\s*minSdkVersion\\s+24\\s*$", updated):
+              if re.search(r"(?m)^\s*minSdk\s*=\s*24\s*$", updated) or re.search(r"(?m)^\s*minSdkVersion\s+24\s*$", updated):
                   found = True
           if not found:
               raise SystemExit("Could not set Android minSdk to API 24")
