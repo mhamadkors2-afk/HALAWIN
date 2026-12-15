@@ -234,6 +234,9 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
 
   Future<void> _waitForSfuConnection(RTCPeerConnection peer) async {
     if (peer.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateConnected) return;
+    if (peer.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+      throw Exception('تعذر إنشاء اتصال آمن مع خادم البث.');
+    }
     final connected = Completer<void>();
     peer.onConnectionState = (state) {
       if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected && !connected.isCompleted) {
@@ -280,6 +283,18 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
         track: tracks.first,
         init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendOnly),
       );
+      // Keep the published Opus stream near the 24 Kbps planning target.
+      try {
+        final sender = (await peer.getSenders()).firstWhere((item) => item.track?.kind == 'audio');
+        final parameters = sender.parameters;
+        final encodings = parameters.encodings;
+        if (encodings != null && encodings.isNotEmpty) {
+          encodings.first.maxBitrate = 24000;
+          await sender.setParameters(parameters);
+        }
+      } catch (_) {
+        // Device-specific WebRTC implementations may not expose bitrate controls.
+      }
       final offer = await peer.createOffer();
       final local = await _setLocalDescriptionAndWait(peer, offer);
       final mid = _audioMidFromSdp(local.sdp);
