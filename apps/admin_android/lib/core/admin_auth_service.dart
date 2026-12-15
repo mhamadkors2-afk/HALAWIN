@@ -527,10 +527,44 @@ class AdminAuthService {
       'profileFrameKey': profileFrameKey,
       'commentFrameKey': commentFrameKey,
     };
-    if (id == null) {
-      await _api.post('/api/v1/admin/subscriptions/plans', data: data, options: _authOptions);
-    } else {
-      await _api.put('/api/v1/admin/subscriptions/plans/$id', data: data, options: _authOptions);
+    try {
+      if (id == null) {
+        await _api.post('/api/v1/admin/subscriptions/plans', data: data, options: _authOptions);
+      } else {
+        await _api.put('/api/v1/admin/subscriptions/plans/$id', data: data, options: _authOptions);
+      }
+    } on DioException catch (error) {
+      final response = error.response?.data;
+      final code = response is Map ? response['error']?.toString() : null;
+      final fields = response is Map && response['fields'] is List
+          ? (response['fields'] as List).map((value) => value.toString()).toList()
+          : <String>[];
+      if (code == 'validation_error') {
+        final labels = <String, String>{
+          'code': 'رمز الباقة (حروف إنجليزية صغيرة وأرقام وشرطة سفلية، من حرفين إلى 60)',
+          'title': 'اسم الباقة',
+          'durationDays': 'المدة (من يوم إلى 3650)',
+          'tokenPrice': 'السعر (عدد صحيح غير سالب)',
+          'freeSpins': 'اللفات المجانية (من 0 إلى 100)',
+          'benefits': 'المزايا (حتى 30 ميزة، 180 حرفاً لكل ميزة)',
+          'badgeKey': 'مفتاح الشارة (حروف إنجليزية صغيرة وأرقام وشرطة، 2 إلى 40)',
+          'badgeColor': 'لون الشارة بصيغة HEX مثل #7548E8',
+          'commentStyle': 'أسلوب التعليق',
+          'discountPercent': 'الخصم (من 0 إلى 90)',
+          'profileFrameKey': 'إطار الصورة',
+          'commentFrameKey': 'إطار التعليق',
+          'isActive': 'حالة نشر الباقة',
+          'id': 'معرّف الباقة',
+        };
+        final details = fields.map((field) => labels[field] ?? field).toList();
+        throw Exception(details.isEmpty
+            ? 'رفض الخادم بيانات الباقة. تحقق من رمز الباقة ولون الشارة والمدة والسعر والخصم.'
+            : 'تعذر حفظ الباقة. تحقق من: ${details.join('، ')}.');
+      }
+      if (code == 'subscription_plan_code_exists') {
+        throw Exception('رمز الباقة مستخدم مسبقاً. اختر رمزاً مختلفاً.');
+      }
+      throw Exception('تعذر حفظ الباقة (HTTP ${error.response?.statusCode ?? 'غير معروف'}). ${code ?? 'تحقق من البيانات وحاول مجدداً.'}');
     }
   }
 
