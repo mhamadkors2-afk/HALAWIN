@@ -398,6 +398,8 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
             allowReactions: room['allow_reactions'] == true,
             allowGifts: room['allow_gifts'] == true,
             streamUrl: room['stream_url']?.toString() ?? '',
+            questionEnabled: _questionEnabled,
+            questionText: _questionTextController.text.trim(),
           );
         }
       } catch (_) {
