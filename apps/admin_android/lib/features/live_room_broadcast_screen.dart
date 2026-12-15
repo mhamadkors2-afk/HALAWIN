@@ -294,7 +294,10 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
         answer['type'].toString(),
       ));
       await _waitForSfuConnection(peer);
-      if (!mounted) return;
+      if (!mounted) {
+        await widget.auth.stopLiveRoomAudio().catchError((_) {});
+        return;
+      }
 
       _activityCursor = null;
       setState(() {
