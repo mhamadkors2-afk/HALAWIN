@@ -25,6 +25,8 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   List<Map<String, dynamic>> _liveComments = [];
   List<Map<String, dynamic>> _liveGifts = [];
   List<Map<String, dynamic>> _liveReactions = [];
+  List<Map<String, dynamic>> _bannedUsers = [];
+  bool _loadingBans = false;
   String? _activityCursor;
   bool _refreshingActivity = false;
   final Map<String, RTCPeerConnection> _peers = {};
@@ -58,6 +60,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   void initState() {
     super.initState();
     _loadRoomSettings();
+    _loadBannedUsers();
   }
 
   @override
@@ -80,6 +83,35 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       });
     } catch (_) {
       if (mounted) setState(() => _roomSettingsLoading = false);
+    }
+  }
+
+  Future<void> _loadBannedUsers() async {
+    if (_loadingBans) return;
+    _loadingBans = true;
+    try {
+      final rows = await widget.auth.getLiveRoomBans();
+      if (mounted) setState(() => _bannedUsers = rows);
+    } catch (_) {
+      // Keep the room controls usable if the moderation list is temporarily unavailable.
+    } finally {
+      _loadingBans = false;
+    }
+  }
+
+  Future<void> _unbanUser(Map<String, dynamic> row) async {
+    final userId = row['user_id']?.toString() ?? '';
+    if (userId.isEmpty) return;
+    try {
+      await widget.auth.unbanLiveRoomUser(userId: userId);
+      await _loadBannedUsers();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم رفع منع التعليق عن المستخدم.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
@@ -161,6 +193,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       await widget.auth.banLiveRoomUser(userId: userId, reason: reason);
       if (mounted) {
         setState(() => _liveComments.removeWhere((item) => item['user_id']?.toString() == userId));
+        await _loadBannedUsers();
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم منع المستخدم من التعليق.')));
       }
     } catch (e) {
@@ -635,6 +668,60 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
                   label: Text(_savingQuestion ? 'جارٍ الحفظ...' : 'حفظ فقرة الأسئلة'),
                 ),
               ),
+            ]),
+          ),
+          Container(
+            margin: const EdgeInsets.only(top: 14),
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFB83D55).withValues(alpha: .25)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                const Icon(Icons.shield_rounded, color: Color(0xFFB83D55)),
+                const SizedBox(width: 8),
+                const Expanded(child: Text('الممنوعون من التعليق', style: TextStyle(fontWeight: FontWeight.w900))),
+                Text('${_bannedUsers.length}', style: const TextStyle(fontWeight: FontWeight.w900)),
+                IconButton(
+                  tooltip: 'تحديث القائمة',
+                  onPressed: _loadingBans ? null : _loadBannedUsers,
+                  icon: const Icon(Icons.refresh_rounded, size: 19),
+                ),
+              ]),
+              if (_loadingBans && _bannedUsers.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_bannedUsers.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 10),
+                  child: Text('لا يوجد مستخدمون ممنوعون حالياً.', style: TextStyle(color: Colors.grey)),
+                )
+              else
+                ..._bannedUsers.map((row) => ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const CircleAvatar(
+                    radius: 17,
+                    backgroundColor: Color(0x22B83D55),
+                    child: Icon(Icons.person_off_rounded, color: Color(0xFFB83D55), size: 18),
+                  ),
+                  title: Text(row['display_name']?.toString() ?? 'عضو',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                  subtitle: Text(
+                    '${row['public_id'] ?? row['user_id']} • ${row['reason'] ?? 'بدون سبب'}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10),
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => _unbanUser(row),
+                    child: const Text('رفع المنع'),
+                  ),
+                )),
             ]),
           ),
           if (_broadcasting) ...[
