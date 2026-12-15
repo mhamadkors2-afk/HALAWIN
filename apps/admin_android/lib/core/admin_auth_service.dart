@@ -343,10 +343,26 @@ class AdminAuthService {
       'isActive': isActive,
       'sortOrder': sortOrder,
     };
-    if (id == null) {
-      await _api.post('/api/v1/admin/radio/channels', data: data, options: _authOptions);
-    } else {
-      await _api.put('/api/v1/admin/radio/channels/$id', data: data, options: _authOptions);
+    try {
+      if (id == null) {
+        await _api.post('/api/v1/admin/radio/channels', data: data, options: _authOptions);
+      } else {
+        await _api.put('/api/v1/admin/radio/channels/$id', data: data, options: _authOptions);
+      }
+    } on DioException catch (error) {
+      final response = error.response?.data;
+      final code = response is Map ? response['error']?.toString() : null;
+      final message = switch (code) {
+        'validation_error' => 'بيانات القناة غير مطابقة للشروط. تحقق من رمز القناة ورابط البث.',
+        'active_channel_requires_stream_url' => 'لا يمكن تفعيل قناة جديدة دون رابط بث HTTPS.',
+        'active_channel_requires_stream_or_active_track' => 'لتفعيل القناة أضف رابط بث HTTPS أو مقطعاً صوتياً فعالاً إلى قائمة التشغيل.',
+        'radio_channel_code_exists' => 'رمز القناة مستخدم مسبقاً. اختر رمزاً آخر.',
+        'radio_channel_not_found' => 'القناة المطلوب تعديلها غير موجودة.',
+        'forbidden' => 'ليس لديك صلاحية إدارة القنوات الإذاعية.',
+        'unauthorized' => 'انتهت جلسة الإدارة. سجّل الدخول مجدداً.',
+        _ => null,
+      };
+      throw Exception(message ?? 'تعذر حفظ القناة (HTTP ${error.response?.statusCode ?? 'غير معروف'}). راجع بيانات القناة وحاول مجدداً.');
     }
   }
 
