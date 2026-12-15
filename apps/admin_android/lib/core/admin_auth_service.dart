@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AdminAuthService {
   static const authBaseUrl = 'https://etiyqwwqyvhchyvdneme.supabase.co/auth/v1';
@@ -9,6 +10,8 @@ class AdminAuthService {
   static const _jwtKey = 'halawin_admin_jwt';
   static const _refreshKey = 'halawin_admin_refresh_token';
   static const _storage = FlutterSecureStorage();
+  final SupabaseClient _realtime = SupabaseClient('https://etiyqwwqyvhchyvdneme.supabase.co', _publishableKey);
+  RealtimeChannel? _liveRoomCommentsChannel;
 
   final Dio _auth = Dio(BaseOptions(
     baseUrl: '$authBaseUrl/',
@@ -187,6 +190,46 @@ class AdminAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<void> subscribeLiveRoomComments({
+    required void Function(Map<String, dynamic>) onComment,
+    required void Function(String userId, bool banned) onBan,
+  }) async {
+    await unsubscribeLiveRoomComments();
+    final channel = _realtime.channel('halawin:live:main');
+    channel.onBroadcast(event: 'comment', callback: (payload) {
+      final raw = payload['payload'];
+      if (raw is Map) onComment(Map<String, dynamic>.from(raw));
+    });
+    channel.onBroadcast(event: 'comment_ban', callback: (payload) {
+      final raw = payload['payload'];
+      if (raw is Map) {
+        final userId = raw['user_id']?.toString() ?? '';
+        if (userId.isNotEmpty) onBan(userId, raw['banned'] == true);
+      }
+    });
+    _liveRoomCommentsChannel = channel;
+    channel.subscribe();
+  }
+
+  Future<void> unsubscribeLiveRoomComments() async {
+    final channel = _liveRoomCommentsChannel;
+    _liveRoomCommentsChannel = null;
+    if (channel != null) {
+      await _realtime.removeChannel(channel);
+    }
+  }
+
+  Future<void> banLiveRoomUser({required String userId, required String reason}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/live-room/users/$userId/ban',
+      data: {'reason': reason}, options: _authOptions);
+  }
+
+  Future<void> unbanLiveRoomUser({required String userId}) async {
+    await initialize();
+    await _api.post('/api/v1/admin/live-room/users/$userId/unban', options: _authOptions);
+  }
+
   Future<Map<String, dynamic>> getLiveRoom() async {
     await initialize();
     final response = await _api.get('/api/v1/admin/live-room', options: _authOptions);
@@ -233,6 +276,8 @@ class AdminAuthService {
     required bool allowReactions,
     required bool allowGifts,
     required String streamUrl,
+    bool questionEnabled = false,
+    String questionText = '',
   }) async {
     await initialize();
     final response = await _api.put('/api/v1/admin/live-room', data: {
@@ -244,6 +289,8 @@ class AdminAuthService {
       'allowReactions': allowReactions,
       'allowGifts': allowGifts,
       'streamUrl': streamUrl.trim().isEmpty ? null : streamUrl.trim(),
+      'questionEnabled': questionEnabled,
+      'questionText': questionText,
     }, options: _authOptions);
     return Map<String, dynamic>.from(response.data as Map);
   }
