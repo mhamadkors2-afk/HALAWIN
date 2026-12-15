@@ -361,10 +361,25 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     ),
   );
 
+  Future<void> _refreshRoomActivity() async {
+    try {
+      final data = await widget.auth.getLiveRoom();
+      if (!mounted) return;
+      final room = data['room'] is Map
+          ? Map<String, dynamic>.from(data['room'] as Map)
+          : <String, dynamic>{};
+      setState(() {
+        _room = room;
+        _gifts = room['status'] == 'live' ? _rows(data['gifts']) : <Map<String, dynamic>>[];
+        _reactions = room['status'] == 'live' ? _rows(data['reactions']) : <Map<String, dynamic>>[];
+      });
+    } catch (_) {}
+  }
+
   Future<void> _react(String code) async {
     try {
       await widget.auth.sendLiveReaction(code);
-      await _syncCommentsQuietly();
+      await _refreshRoomActivity();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال الملصق التفاعلي.')));
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
