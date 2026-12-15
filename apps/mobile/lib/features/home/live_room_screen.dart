@@ -503,7 +503,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                             ]),
                           ),
                           const Spacer(),
-                          const Icon(Icons.graphic_eq_rounded, color: Color(0xFF21D4C2), size: 25),
+                          const Icon(Icons.graphic_eq_rounded, color: Color(0xFF35F4E2), size: 25),
                           const SizedBox(width: 6),
                           const Text('HALAWIN', style: TextStyle(color: gold, fontWeight: FontWeight.w900)),
                         ],
@@ -555,11 +555,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                                   gradient: const LinearGradient(
                                     begin: Alignment.topLeft,
                                     end: Alignment.bottomRight,
-                                    colors: [Color(0xFF8D70F5), Color(0xFF33245F), Color(0xFF21D4C2)],
+                                    colors: [Color(0xFF8D70F5), Color(0xFF33245F), Color(0xFF35F4E2)],
                                   ),
                                   boxShadow: [
                                     BoxShadow(color: violet.withValues(alpha: .42), blurRadius: 30, spreadRadius: 3),
-                                    BoxShadow(color: const Color(0xFF21D4C2).withValues(alpha: .18), blurRadius: 34, offset: const Offset(8, 12)),
+                                    BoxShadow(color: const Color(0xFF35F4E2).withValues(alpha: .18), blurRadius: 34, offset: const Offset(8, 12)),
                                   ],
                                   border: Border.all(color: Colors.white.withValues(alpha: .55), width: 1.4),
                                 ),
@@ -592,7 +592,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                               Positioned(
                                 left: 18,
                                 top: 44,
-                                child: Icon(Icons.graphic_eq_rounded, color: const Color(0xFF21D4C2).withValues(alpha: .95), size: 25),
+                                child: Icon(Icons.graphic_eq_rounded, color: const Color(0xFF35F4E2).withValues(alpha: .95), size: 25),
                               ),
                               Positioned(
                                 right: 18,
@@ -610,7 +610,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                             width: 58, height: 58,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              gradient: const LinearGradient(colors: [violet, Color(0xFF21D4C2)]),
+                              gradient: const LinearGradient(colors: [violet, Color(0xFF35F4E2)]),
                               border: Border.all(color: Colors.white70, width: 2),
                             ),
                             child: const Icon(Icons.headset_mic_rounded, color: Colors.white, size: 28),
@@ -657,98 +657,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                   const SizedBox(width: 8),
                   _roomShortcut(Icons.add_reaction_rounded, 'ملصق تفاعلي', _openStickerPicker),
                 ]),
-                if (live && allowReactions && _reactions.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surface,
-                      borderRadius: BorderRadius.circular(17),
-                      border: Border.all(color: const Color(0xFF21D4C2).withValues(alpha: .28)),
-                      boxShadow: [BoxShadow(color: const Color(0xFF21D4C2).withValues(alpha: .07), blurRadius: 12, offset: const Offset(0, 3))],
-                    ),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        const Icon(Icons.add_reaction_rounded, color: Color(0xFF21D4C2), size: 18),
-                        const SizedBox(width: 7),
-                        const Text('تفاعلات مباشرة', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
-                        const Spacer(),
-                        Text('${_reactions.length}', style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurfaceVariant)),
-                      ]),
-                      const SizedBox(height: 9),
-                      Wrap(
-                        spacing: 7, runSpacing: 7,
-                        children: _reactions.take(8).map((reaction) => Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF21D4C2).withValues(alpha: .09),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: const Color(0xFF21D4C2).withValues(alpha: .22)),
-                          ),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(_stickerIcon(reaction['reaction_code']?.toString()), size: 15, color: const Color(0xFF168F84)),
-                            const SizedBox(width: 5),
-                            Text('${reaction['display_name'] ?? 'عضو'} • ${_stickerLabel(reaction['reaction_code']?.toString())}',
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
-                          ]),
-                        )).toList(),
-                      ),
-                    ]),
-                  ),
-                ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(color: theme.colorScheme.errorContainer, borderRadius: BorderRadius.circular(14)),
                     child: Text(_error!, style: TextStyle(color: theme.colorScheme.onErrorContainer)),
-                  ),
-                ],
-                if (live && allowGifts) ...[
-                  const SizedBox(height: 20),
-                  Row(key: _giftsKey, children: [
-                    const Expanded(child: Text('أرسل هدية', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17))),
-                    Text('${_catalog.length} هدايا', style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                  ]),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 116,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _catalog.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) {
-                        final gift = _catalog[index];
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(18),
-                          onTap: _busy ? null : () => _sendGift(gift),
-                          child: Container(
-                            width: 104,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.surface,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: gold.withValues(alpha: .35)),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  width: 43, height: 43,
-                                  decoration: BoxDecoration(color: gold.withValues(alpha: .15), shape: BoxShape.circle),
-                                  child: Icon(_giftIcon(gift['icon_key']?.toString()), color: gold, size: 24),
-                                ),
-                                const SizedBox(height: 7),
-                                Text(gift['title']?.toString() ?? 'هدية', maxLines: 1, overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-                                const SizedBox(height: 2),
-                                Text('${gift['token_cost'] ?? '0'} توكنز', style: const TextStyle(color: gold, fontSize: 11, fontWeight: FontWeight.w700)),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
                   ),
                 ],
                 const SizedBox(height: 22),
@@ -786,7 +700,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     final profileFrameKey = comment['profile_frame_key']?.toString() ?? 'none';
                     final frameColor = switch (frameKey) {
                       'royal' => const Color(0xFFFFB547),
-                      'crystal' => const Color(0xFF21D4C2),
+                      'crystal' => const Color(0xFF35F4E2),
                       'neon' => const Color(0xFF9A75FF),
                       'ornate' => const Color(0xFFD8A64E),
                       _ => badgeColor,
@@ -844,7 +758,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                               shape: BoxShape.circle,
                               gradient: profileFrameKey == 'none' ? null : LinearGradient(colors: switch (profileFrameKey) {
                                 'royal' => const [Color(0xFFFFD978), Color(0xFF9B6B22), Color(0xFFFFE7A8)],
-                                'aurora' => const [Color(0xFF21D4C2), Color(0xFF7548E8), Color(0xFFB7A1FF)],
+                                'aurora' => const [Color(0xFF35F4E2), Color(0xFF7548E8), Color(0xFFB7A1FF)],
                                 'gold' => const [Color(0xFFFFE6A0), Color(0xFFB57A20), Color(0xFFFFD36B)],
                                 _ => const [Color(0xFFC9A7FF), Color(0xFF7548E8), Color(0xFF4A2B9A)],
                               }),
