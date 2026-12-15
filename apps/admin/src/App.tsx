@@ -286,7 +286,7 @@ function WheelAdminPanel() {
       for(const response of [wheelRes,versionRes,claimsRes]){
         if(!response.ok)throw new Error(response.status===403?'لا تملك صلاحية إدارة العجلة والجوائز.':'تعذر تحميل بيانات العجلة.');
       }
-      const wheel=await wheelRes.json() as {config:Record<string,unknown>;inventory:Array<Record<string,unknown>>};
+      const wheel=await wheelRes.json() as {config:Record<string,unknown>;inventory:Array<Record<string,unknown>>;segments:Array<Record<string,unknown>>};
       const versionData=await versionRes.json() as {versions:Array<Record<string,unknown>>};
       const claimData=await claimsRes.json() as {claims:Array<Record<string,unknown>>};
       setInventory(wheel.inventory??[]);
@@ -296,6 +296,14 @@ function WheelAdminPanel() {
       setTokenCost(String(wheel.config?.token_cost??'0'));
       setDailyFree(String(wheel.config?.daily_free_spins??'0'));
       setSelectedVersion(String(wheel.config?.current_version_id??''));
+      setSegments((wheel.segments??[]).map((s:Record<string,unknown>)=>({
+        code:String(s.code??''),label:String(s.label??''),prizeType:String(s.prize_type??'TOKENS'),
+        prizeValue:String(s.prize_value??'1'),probabilityBps:String(s.probability_bps??'0'),
+        inventoryId:String(s.inventory_id??''),imageUrl:String(s.image_url??''),
+        startsAt:s.starts_at?new Date(String(s.starts_at)).toISOString().slice(0,16):'',
+        endsAt:s.ends_at?new Date(String(s.ends_at)).toISOString().slice(0,16):'',
+        isActive:s.is_active===true,
+      })));
     }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر تحميل إعدادات العجلة.');}
     finally{setBusy(false);}
   },[]);
@@ -334,19 +342,23 @@ function WheelAdminPanel() {
     try{
       const headers=await authHeaders();
       const response=await fetch(`${API_BASE}/api/v1/admin/wheel/versions`,{
-        method:'POST',headers,body:JSON.stringify({notes:'إصدار احتمالات أنشأته الإدارة',segments:segments.map(s=>({
-          ...s,prizeValue:Number(s.prizeValue),probabilityBps:Number(s.probabilityBps),
-          inventoryId:s.prizeType==='PHYSICAL'?s.inventoryId:null,
-          imageUrl:s.imageUrl.trim()||null,
-          startsAt:s.startsAt?new Date(s.startsAt).toISOString():null,
-          endsAt:s.endsAt?new Date(s.endsAt).toISOString():null,
-        }))}),
+        method:'POST',headers,body:JSON.stringify({
+          notes:'إصدار احتمالات منشور من الإدارة',publish:true,enabled:true,
+          tokenCost:Number(tokenCost),dailyFreeSpins:Number(dailyFree),
+          segments:segments.map(s=>({
+            ...s,prizeValue:Number(s.prizeValue),probabilityBps:Number(s.probabilityBps),
+            inventoryId:s.prizeType==='PHYSICAL'?s.inventoryId:null,
+            imageUrl:s.imageUrl.trim()||null,
+            startsAt:s.startsAt?new Date(s.startsAt).toISOString():null,
+            endsAt:s.endsAt?new Date(s.endsAt).toISOString():null,
+          })),
+        }),
       });
       const data=await response.json() as {error?:string;version?:{id:string;version_number:number}};
       if(!response.ok)throw new Error(data.error??'تعذر إنشاء إصدار الاحتمالات.');
       setSelectedVersion(data.version?.id??'');
-      setError(false);setMessage(`تم إنشاء إصدار احتمالات رقم ${data.version?.version_number}. لم يتم تفعيله بعد.`);
-      setSegments([]);await refresh();
+      setError(false);setMessage(`تم حفظ ونشر الإصدار رقم ${data.version?.version_number} وتفعيله للمستخدمين.`);
+      await refresh();
       if(data.version?.id)setSelectedVersion(data.version.id);
     }catch(e){setError(true);setMessage(e instanceof Error?e.message:'تعذر إنشاء الإصدار.');}
     finally{setBusy(false);}
@@ -448,7 +460,7 @@ function WheelAdminPanel() {
           <button type="button" className="secondary-button" onClick={()=>setSegments(s=>[...s,{code:`segment_${s.length+1}`,label:'',prizeType:'TOKENS',prizeValue:'1',probabilityBps:'0',inventoryId:'',imageUrl:'',startsAt:'',endsAt:'',isActive:true}])}>إضافة خانة</button>
           <span className="probability-total">المجموع: {segments.reduce((sum,s)=>sum+(Number(s.probabilityBps)||0),0)} / 10000</span>
         </div>
-        <form className="admin-form" onSubmit={createVersion}><button className="primary-button" disabled={busy||segments.length<2}>حفظ إصدار احتمالات جديد</button></form>
+        <form className="admin-form" onSubmit={createVersion}><button className="primary-button" disabled={busy||segments.length<2}>حفظ ونشر الخانات للمستخدمين</button></form>
       </section>
     </div>
     <section className="panel-card">
