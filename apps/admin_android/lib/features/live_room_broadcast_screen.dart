@@ -378,6 +378,8 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   }
 
   Future<void> _stopBroadcast({bool notify = true}) async {
+    final questionEnabled = _questionEnabled;
+    final questionText = _questionTextController.text.trim();
     _pollTimer?.cancel();
     _pollTimer = null;
     await widget.auth.unsubscribeLiveRoomComments();
@@ -398,8 +400,8 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
             allowReactions: room['allow_reactions'] == true,
             allowGifts: room['allow_gifts'] == true,
             streamUrl: room['stream_url']?.toString() ?? '',
-            questionEnabled: _questionEnabled,
-            questionText: _questionTextController.text.trim(),
+            questionEnabled: questionEnabled,
+            questionText: questionText,
           );
         }
       } catch (_) {
