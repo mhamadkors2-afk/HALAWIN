@@ -37,6 +37,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   final TextEditingController _questionTextController = TextEditingController();
   bool _questionEnabled = false;
   bool _savingQuestion = false;
+  bool _roomSettingsLoading = true;
 
   int _intValue(dynamic value, {int fallback = 0}) {
     if (value is num) return value.toInt();
@@ -76,8 +77,11 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
         _roomSettings = Map<String, dynamic>.from(room);
         _questionEnabled = _roomSettings['question_enabled'] == true;
         _questionTextController.text = _roomSettings['question_text']?.toString() ?? '';
+        _roomSettingsLoading = false;
       });
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _roomSettingsLoading = false);
+    }
   }
 
   Future<void> _saveQuestionSettings(bool enabled) async {
@@ -606,7 +610,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
                 const Expanded(child: Text('فقرة الأسئلة', style: TextStyle(fontWeight: FontWeight.w900))),
                 Switch(
                   value: _questionEnabled,
-                  onChanged: _savingQuestion ? null : _saveQuestionSettings,
+                  onChanged: (_savingQuestion || _roomSettingsLoading || _roomSettings.isEmpty) ? null : _saveQuestionSettings,
                 ),
               ]),
               TextField(
@@ -623,7 +627,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: TextButton.icon(
-                  onPressed: _savingQuestion ? null : () => _saveQuestionSettings(_questionEnabled),
+                  onPressed: (_savingQuestion || _roomSettingsLoading || _roomSettings.isEmpty) ? null : () => _saveQuestionSettings(_questionEnabled),
                   icon: const Icon(Icons.save_rounded),
                   label: Text(_savingQuestion ? 'جارٍ الحفظ...' : 'حفظ فقرة الأسئلة'),
                 ),
