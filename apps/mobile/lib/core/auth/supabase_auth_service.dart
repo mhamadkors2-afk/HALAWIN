@@ -345,6 +345,12 @@ class SupabaseAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> getLiveRoomAudioIceServers() async {
+    await initialize();
+    final response = await _apiDio!.get('/api/v1/live-room/audio/ice-servers', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<Map<String, dynamic>> subscribeLiveRoomAudio() async {
     await initialize();
     final response = await _apiDio!.post('/api/v1/live-room/audio/subscribe', options: _authOptions);
