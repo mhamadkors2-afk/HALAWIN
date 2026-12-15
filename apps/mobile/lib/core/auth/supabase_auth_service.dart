@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_config.dart';
 
@@ -8,6 +9,8 @@ class SupabaseAuthService {
   static const _secureStorage = FlutterSecureStorage();
   Dio? _apiDio;
   String? _token;
+  final SupabaseClient _realtime = SupabaseClient(AppConfig.supabaseUrl, AppConfig.supabasePublishableKey);
+  RealtimeChannel? _liveRoomCommentsChannel;
 
   Future<void> initialize() async {
     if (_apiDio != null) return;
@@ -302,6 +305,35 @@ class SupabaseAuthService {
       'idempotencyKey': idempotencyKey,
     }, options: _authOptions);
     return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<void> subscribeLiveRoomComments({
+    required void Function(Map<String, dynamic>) onComment,
+    required void Function(String userId, bool banned) onBan,
+  }) async {
+    await unsubscribeLiveRoomComments();
+    final channel = _realtime.channel('halawin:live:main');
+    channel.onBroadcast(event: 'comment', callback: (payload) {
+      final raw = payload['payload'];
+      if (raw is Map) onComment(Map<String, dynamic>.from(raw));
+    });
+    channel.onBroadcast(event: 'comment_ban', callback: (payload) {
+      final raw = payload['payload'];
+      if (raw is Map) {
+        final userId = raw['user_id']?.toString() ?? '';
+        if (userId.isNotEmpty) onBan(userId, raw['banned'] == true);
+      }
+    });
+    _liveRoomCommentsChannel = channel;
+    channel.subscribe();
+  }
+
+  Future<void> unsubscribeLiveRoomComments() async {
+    final channel = _liveRoomCommentsChannel;
+    _liveRoomCommentsChannel = null;
+    if (channel != null) {
+      await _realtime.removeChannel(channel);
+    }
   }
 
   Future<Map<String, dynamic>> getLiveRoom() async {
