@@ -162,7 +162,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen>{
                 padding: const EdgeInsets.symmetric(vertical: 11),
                 child: Row(children: [
                   Container(
-                    width: 54, height: 54, padding: 3,
+                    width: 54, height: 54, padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: LinearGradient(colors: switch (plan['profile_frame_key']?.toString()) {
