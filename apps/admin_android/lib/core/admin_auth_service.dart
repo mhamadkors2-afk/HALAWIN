@@ -654,6 +654,15 @@ class AdminAuthService {
     return rows.whereType<Map>().map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
+  Future<int> resetCustomerPassword({required String userId, required String password, required String reason}) async {
+    await initialize();
+    final response = await _api.post('/api/v1/admin/users/$userId/reset-password', data: {
+      'password': password,
+      'reason': reason,
+    }, options: _authOptions);
+    return (response.data as Map)['revokedSessions'] as int? ?? 0;
+  }
+
   Future<void> updateUserStatus({required String userId, required String status, required String reason}) async {
     await initialize();
     await _api.post('/api/v1/admin/users/$userId/status', data: {
