@@ -164,7 +164,43 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
     final discount = int.tryParse(_planDiscount.text.trim());
     final badgeKey = _planBadgeKey.text.trim().isEmpty ? 'member' : _planBadgeKey.text.trim();
     final badgeColor = _planBadgeColor.text.trim();
-    if (!RegExp(r'^[a-z0-9_-]{2,60}
+
+    if (!RegExp(r'^[a-z0-9_-]{2,60}$').hasMatch(code)) {
+      _message('رمز الباقة يجب أن يكون من حرفين إلى 60، بحروف إنجليزية صغيرة أو أرقام أو _ أو -.');
+      return;
+    }
+    if (title.isEmpty || title.length > 120) {
+      _message('أدخل اسم الباقة بحد أقصى 120 حرفاً.');
+      return;
+    }
+    if (duration == null || duration < 1 || duration > 3650) {
+      _message('المدة يجب أن تكون عدداً صحيحاً من 1 إلى 3650 يوماً.');
+      return;
+    }
+    if (price == null || price < 0) {
+      _message('السعر يجب أن يكون عدداً صحيحاً غير سالب.');
+      return;
+    }
+    if (spins == null || spins < 0 || spins > 100) {
+      _message('اللفات المجانية يجب أن تكون بين 0 و100.');
+      return;
+    }
+    if (discount == null || discount < 0 || discount > 90) {
+      _message('نسبة الخصم يجب أن تكون بين 0 و90.');
+      return;
+    }
+    if (!RegExp(r'^[a-z0-9_-]{2,40}$').hasMatch(badgeKey)) {
+      _message('مفتاح الشارة غير صالح؛ استخدم حروفاً إنجليزية صغيرة أو أرقاماً أو _ أو -.');
+      return;
+    }
+    if (!RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(badgeColor)) {
+      _message('لون الشارة يجب أن يكون بصيغة HEX مثل #7548E8.');
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      await widget.auth.saveSubscriptionPlan(
         id: _editingPlanId,
         code: code,
         title: title,
@@ -172,10 +208,15 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
         durationDays: duration,
         tokenPrice: price,
         freeSpins: spins,
-        benefits: _planBenefits.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(30).toList(),
+        benefits: _planBenefits.text
+            .split('\\n')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .take(30)
+            .toList(),
         isActive: _planActive,
-        badgeKey: _planBadgeKey.text.trim().isEmpty ? 'member' : _planBadgeKey.text.trim(),
-        badgeColor: _planBadgeColor.text.trim(),
+        badgeKey: badgeKey,
+        badgeColor: badgeColor,
         commentStyle: _planCommentStyle,
         discountPercent: discount,
         profileFrameKey: _planProfileFrame,
@@ -192,9 +233,12 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
       _planProfileFrame = 'none';
       _planCommentFrame = 'standard';
       await _refresh();
-      if (mounted) _message('تم إنشاء باقة الاشتراك.');
-    } catch (e) { if (mounted) setState(() => _error = e.toString()); }
-    finally { if (mounted) setState(() => _busy = false); }
+      if (mounted) _message('تم حفظ باقة الاشتراك.');
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   void _editPlan(Map<String, dynamic> plan) {
