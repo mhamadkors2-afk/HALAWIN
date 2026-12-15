@@ -247,6 +247,12 @@ class AdminAuthService {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> getLiveRoomAudioIceServers() async {
+    await initialize();
+    final response = await _api.get('/api/v1/admin/live-room/audio/ice-servers', options: _authOptions);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<Map<String, dynamic>> publishLiveRoomAudio({required String sdp, required String mid}) async {
     await initialize();
     final response = await _api.post('/api/v1/admin/live-room/audio/publish', data: {
