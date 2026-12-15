@@ -271,11 +271,15 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       final tracks = _microphone?.getAudioTracks() ?? [];
       if (tracks.isEmpty) throw Exception('لم يتم الحصول على مسار صوتي من الميكروفون.');
 
+      final iceConfig = await widget.auth.getLiveRoomAudioIceServers();
+      final iceServers = iceConfig['iceServers'] is List
+          ? (iceConfig['iceServers'] as List)
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList()
+          : <Map<String, dynamic>>[{'urls': 'stun:stun.cloudflare.com:3478'}];
       peer = await createPeerConnection({
-        'iceServers': [
-          {'urls': 'stun:stun.cloudflare.com:3478'},
-          {'urls': 'stun:stun.l.google.com:19302'},
-        ],
+        'iceServers': iceServers,
         'sdpSemantics': 'unified-plan',
       });
       _sfuPublisher = peer;
