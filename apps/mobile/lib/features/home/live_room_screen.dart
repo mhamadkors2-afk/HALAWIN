@@ -784,20 +784,19 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       ),
                     };
                     final isPremium = memberTitle != null && memberTitle.isNotEmpty;
+                    final hasCommentFrame = isPremium && frameKey != 'standard';
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       decoration: BoxDecoration(
-                        gradient: isPremium && (styleKey != 'standard' || frameKey != 'standard')
-                            ? frameGradient
-                            : null,
-                        color: isPremium && (styleKey != 'standard' || frameKey != 'standard') ? null : Colors.transparent,
+                        gradient: hasCommentFrame ? frameGradient : null,
+                        color: hasCommentFrame ? null : (isPremium && styleKey != 'standard' ? badgeColor.withValues(alpha: .07) : Colors.transparent),
                         borderRadius: BorderRadius.circular(17),
                         border: Border.all(
-                          color: isPremium ? frameColor.withValues(alpha: .92) : Colors.transparent,
-                          width: isPremium ? 1.8 : 0,
+                          color: hasCommentFrame ? frameColor.withValues(alpha: .92) : Colors.transparent,
+                          width: hasCommentFrame ? 1.8 : 0,
                         ),
-                        boxShadow: isPremium && (styleKey == 'premium_glow' || frameKey != 'standard')
+                        boxShadow: hasCommentFrame
                             ? [
                                 BoxShadow(color: frameColor.withValues(alpha: .25), blurRadius: 22, spreadRadius: 1, offset: const Offset(0, 5)),
                                 BoxShadow(color: Colors.white.withValues(alpha: .20), blurRadius: 3, offset: const Offset(-1, -1)),
@@ -866,45 +865,36 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       ),
                     );
                   }),
-                if (_gifts.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  const Text('آخر الهدايا', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-                  const SizedBox(height: 8),
-                  ..._gifts.take(6).map((gift) => ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                    leading: CircleAvatar(
-                      backgroundColor: gold.withValues(alpha: .16),
-                      child: Icon(_giftIcon(gift['icon_key']?.toString()), color: gold),
-                    ),
-                    title: Text('${gift['display_name'] ?? 'عضو'} أرسل ${gift['gift_title'] ?? 'هدية'}'),
-                    subtitle: Text('${gift['quantity']} × ${gift['total_tokens']} توكنز'),
-                  )),
-                ],
-                if (_gifts.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  ..._gifts.take(6).map((gift) => Padding(
-                    padding: const EdgeInsets.only(bottom: 9, left: 44),
+                ..._gifts.take(6).map((gift) => Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 48, bottom: 9),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                      constraints: const BoxConstraints(maxWidth: 310),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(colors: [Color(0xFF4A285B), Color(0xFF27365B)]),
-                        borderRadius: BorderRadius.circular(15),
-                        border: Border.all(color: const Color(0xFFFFC65C).withValues(alpha: .75)),
-                        boxShadow: [BoxShadow(color: const Color(0xFFFFC65C).withValues(alpha: .14), blurRadius: 12)],
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: const Color(0xFFFFC65C).withValues(alpha: .8)),
+                        boxShadow: [BoxShadow(color: const Color(0xFFFFC65C).withValues(alpha: .16), blurRadius: 13)],
                       ),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFD16A), size: 18),
-                        const SizedBox(width: 7),
+                        CircleAvatar(
+                          radius: 15,
+                          backgroundColor: const Color(0xFFFFC65C).withValues(alpha: .2),
+                          child: Icon(_giftIcon(gift['icon_key']?.toString()), color: const Color(0xFFFFD16A), size: 17),
+                        ),
+                        const SizedBox(width: 8),
                         Flexible(child: Text(
                           '${gift['display_name'] ?? 'عضو'} أرسل ${gift['gift_title'] ?? 'هدية'}',
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12),
                         )),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 7),
                         Text('×${gift['quantity'] ?? 1}', style: const TextStyle(color: Color(0xFF35F4E2), fontWeight: FontWeight.w900)),
                       ]),
                     ),
-                  )),
-                ],
+                  ),
+                )),
                 const SizedBox(height: 16),
                 Offstage(offstage: true, child: SizedBox(width: 1, height: 1, child: RTCVideoView(_renderer))),
               ],
@@ -968,28 +958,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     );
   }
 
-  IconData _stickerIcon(String? code) => switch (code) {
-    'like' => Icons.thumb_up_alt_rounded,
-    'laugh' => Icons.sentiment_very_satisfied_rounded,
-    'cry' => Icons.sentiment_dissatisfied_rounded,
-    'happy' => Icons.mood_rounded,
-    'angry' => Icons.sentiment_very_dissatisfied_rounded,
-    'heart' => Icons.favorite_rounded,
-    'clap' => Icons.waving_hand_rounded,
-    _ => Icons.add_reaction_rounded,
-  };
-
-  String _stickerLabel(String? code) => switch (code) {
-    'like' => 'إعجاب',
-    'laugh' => 'ضاحك',
-    'cry' => 'يبكي',
-    'happy' => 'سعيد',
-    'angry' => 'غاضب',
-    'heart' => 'قلب',
-    'clap' => 'تصفيق',
-    _ => 'تفاعل',
-  };
-
   IconData _giftIcon(String? key) {
     switch ((key ?? '').toLowerCase().replaceFirst('gift_', '')) {
       case 'rose':
@@ -1007,30 +975,4 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     }
   }
 
-  Widget _reaction(String code, String label) {
-    final icon = switch (code) {
-      'like' => Icons.thumb_up_alt_rounded,
-      'heart' => Icons.favorite_rounded,
-      'laugh' => Icons.sentiment_very_satisfied_rounded,
-      'clap' => Icons.waving_hand_rounded,
-      _ => Icons.add_reaction_rounded,
-    };
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsetsDirectional.only(end: 5),
-        child: OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          ),
-          onPressed: () => _react(code),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 18),
-            const SizedBox(height: 3),
-            Text(label, style: const TextStyle(fontSize: 10)),
-          ]),
-        ),
-      ),
-    );
-  }
 }
