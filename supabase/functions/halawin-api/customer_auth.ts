@@ -169,6 +169,54 @@ async function can(pool: Pool, userId: string, permission: string) {
   return result.rowCount === 1;
 }
 
+
+function cloudflareRealtimeCredentials() {
+  const appId = Deno.env.get('CLOUDFLARE_REALTIME_APP_ID');
+  const appSecret = Deno.env.get('CLOUDFLARE_REALTIME_APP_SECRET');
+  if (!appId || !appSecret) throw new Error('cloudflare_sfu_not_configured');
+  return { appId, appSecret };
+}
+
+async function cloudflareRealtimeRequest(
+  appId: string,
+  appSecret: string,
+  path: string,
+  method: 'GET' | 'POST' | 'PUT',
+  body?: Record<string, unknown>,
+): Promise<Record<string, any>> {
+  const response = await fetch(`https://rtc.live.cloudflare.com/v1/apps/${encodeURIComponent(appId)}${path}`, {
+    method,
+    headers: {
+      'Authorization': `Bearer ${appSecret}`,
+      'Content-Type': 'application/json',
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload || typeof payload !== 'object') {
+    console.error('Cloudflare Realtime request failed', {
+      path,
+      status: response.status,
+      errors: Array.isArray(payload?.errors) ? payload.errors.slice(0, 3) : undefined,
+    });
+    throw new Error('cloudflare_sfu_request_failed');
+  }
+  return payload as Record<string, any>;
+}
+
+async function closeCloudflarePublisher(
+  appId: string,
+  appSecret: string,
+  sessionId: string,
+  mid: string,
+): Promise<void> {
+  await cloudflareRealtimeRequest(appId, appSecret,
+    `/sessions/${encodeURIComponent(sessionId)}/tracks/close`, 'PUT', {
+      tracks: [{ mid }],
+      force: true,
+    });
+}
+
 export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | null, issuer?: string) {
   const routes = new Hono();
 
@@ -1986,10 +2034,123 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if (!await can(pool, actor, 'rooms.manage')) return c.json({ error: 'forbidden' }, 403);
     const result = await pool.query(
       `SELECT code,title,description,status,admin_only_publish,allow_comments,
-              allow_reactions,allow_gifts,stream_url,scheduled_at,started_at,ended_at,question_enabled,question_text
+              allow_reactions,allow_gifts,stream_url,scheduled_at,started_at,ended_at,question_enabled,question_text,
+              audio_delivery_provider,audio_publisher_session_id,audio_track_name,audio_publisher_mid,audio_published_at
        FROM public.live_rooms WHERE code='main' LIMIT 1`,
     );
     return c.json({ room: result.rows[0] ?? null });
+  });
+
+
+  routes.post('/api/v1/admin/live-room/audio/publish', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'rooms.manage')) return c.json({ error: 'forbidden' }, 403);
+    const body = await c.req.json().catch(() => null) as any;
+    const sdp = body?.sessionDescription?.sdp;
+    const type = body?.sessionDescription?.type;
+    const mid = typeof body?.mid === 'string' ? body.mid.trim() : '';
+    if (type !== 'offer' || typeof sdp !== 'string' || sdp.length < 20 || sdp.length > 200000 ||
+        !/^[A-Za-z0-9_-]{1,32}$/.test(mid)) {
+      return c.json({ error: 'invalid_sfu_offer' }, 400);
+    }
+    const room = await pool.query(
+      `SELECT id,status,admin_only_publish,audio_publisher_session_id
+       FROM public.live_rooms WHERE code='main' LIMIT 1`,
+    );
+    if (!room.rows[0] || room.rows[0].status !== 'live' || room.rows[0].admin_only_publish !== true) {
+      return c.json({ error: 'live_room_not_ready' }, 409);
+    }
+    if (room.rows[0].audio_publisher_session_id) {
+      return c.json({ error: 'audio_publisher_already_active' }, 409);
+    }
+    let appId: string;
+    let appSecret: string;
+    try {
+      ({ appId, appSecret } = cloudflareRealtimeCredentials());
+    } catch {
+      return c.json({ error: 'audio_service_not_configured' }, 503);
+    }
+    try {
+      const created = await cloudflareRealtimeRequest(appId, appSecret, '/sessions/new', 'POST');
+      const sessionId = typeof created.sessionId === 'string' ? created.sessionId : '';
+      if (!sessionId) throw new Error('cloudflare_sfu_session_missing');
+      const published = await cloudflareRealtimeRequest(
+        appId, appSecret, `/sessions/${encodeURIComponent(sessionId)}/tracks/new`, 'POST', {
+          sessionDescription: { type: 'offer', sdp },
+          tracks: [{ location: 'local', mid, trackName: 'halawin-audio' }],
+        },
+      );
+      const trackResult = Array.isArray(published.tracks) ? published.tracks[0] : null;
+      const answer = published.sessionDescription;
+      if (!trackResult || trackResult.errorCode || trackResult.error ||
+          !answer || answer.type !== 'answer' || typeof answer.sdp !== 'string') {
+        throw new Error('cloudflare_sfu_publish_rejected');
+      }
+      const saved = await pool.query(
+        `UPDATE public.live_rooms
+         SET audio_delivery_provider='cloudflare_realtime_sfu',
+             audio_publisher_session_id=$2,
+             audio_track_name='halawin-audio',
+             audio_publisher_mid=$3,
+             audio_published_at=now(),
+             updated_at=now()
+         WHERE id=$1::uuid AND status='live' AND audio_publisher_session_id IS NULL
+         RETURNING code`,
+        [room.rows[0].id, sessionId, mid],
+      );
+      if (!saved.rowCount) {
+        await closeCloudflarePublisher(appId, appSecret, sessionId, mid).catch(() => undefined);
+        return c.json({ error: 'audio_publisher_already_active' }, 409);
+      }
+      await pool.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'live_room.audio_published','live_room','main',$2::jsonb)`,
+        [actor, JSON.stringify({ provider: 'cloudflare_realtime_sfu', trackName: 'halawin-audio' })],
+      );
+      return c.json({ sessionId, trackName: 'halawin-audio', sessionDescription: answer });
+    } catch (error) {
+      console.error('Cloudflare audio publish failed', error);
+      return c.json({ error: error instanceof Error && error.message === 'cloudflare_sfu_not_configured'
+        ? 'audio_service_not_configured' : 'audio_publish_failed' }, 502);
+    }
+  });
+
+  routes.post('/api/v1/admin/live-room/audio/stop', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    if (!await can(pool, actor, 'rooms.manage')) return c.json({ error: 'forbidden' }, 403);
+    const room = await pool.query(
+      `SELECT id,audio_delivery_provider,audio_publisher_session_id,audio_publisher_mid
+       FROM public.live_rooms WHERE code='main' LIMIT 1`,
+    );
+    if (!room.rows[0]) return c.json({ error: 'room_not_found' }, 404);
+    const sessionId = room.rows[0].audio_publisher_session_id?.toString() ?? '';
+    const mid = room.rows[0].audio_publisher_mid?.toString() ?? '';
+    if (sessionId && mid && room.rows[0].audio_delivery_provider === 'cloudflare_realtime_sfu') {
+      try {
+        const { appId, appSecret } = cloudflareRealtimeCredentials();
+        await closeCloudflarePublisher(appId, appSecret, sessionId, mid);
+      } catch (error) {
+        console.error('Cloudflare audio stop failed', error);
+        return c.json({ error: 'audio_stop_failed' }, 502);
+      }
+    }
+    await pool.query(
+      `UPDATE public.live_rooms
+       SET audio_delivery_provider='legacy_webrtc',audio_publisher_session_id=NULL,
+           audio_track_name=NULL,audio_publisher_mid=NULL,audio_published_at=NULL,updated_at=now()
+       WHERE id=$1::uuid`,
+      [room.rows[0].id],
+    );
+    await pool.query(
+      `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+       VALUES($1::uuid,'live_room.audio_stopped','live_room','main','{}'::jsonb)`,
+      [actor],
+    );
+    return c.json({ success: true });
   });
 
   routes.get('/api/v1/admin/live-room/activity', async (c) => {
@@ -2531,13 +2692,115 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     return c.json({id:result.rows[0].id});
   });
 
+
+  routes.post('/api/v1/live-room/audio/subscribe', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId = await verifyCustomer(c, pool);
+    if (!userId) return c.json({ error: 'unauthorized' }, 401);
+    const room = await pool.query(
+      `SELECT id,status,audio_delivery_provider,audio_publisher_session_id,audio_track_name
+       FROM public.live_rooms WHERE code='main' LIMIT 1`,
+    );
+    const row = room.rows[0];
+    if (!row || row.status !== 'live') return c.json({ error: 'live_room_not_active' }, 409);
+    if (row.audio_delivery_provider !== 'cloudflare_realtime_sfu' ||
+        !row.audio_publisher_session_id || !row.audio_track_name) {
+      return c.json({ error: 'sfu_publication_not_ready' }, 409);
+    }
+    let appId: string;
+    let appSecret: string;
+    try {
+      ({ appId, appSecret } = cloudflareRealtimeCredentials());
+    } catch {
+      return c.json({ error: 'audio_service_not_configured' }, 503);
+    }
+    try {
+      const created = await cloudflareRealtimeRequest(appId, appSecret, '/sessions/new', 'POST');
+      const subscriberSessionId = typeof created.sessionId === 'string' ? created.sessionId : '';
+      if (!subscriberSessionId) throw new Error('cloudflare_sfu_session_missing');
+      const subscribed = await cloudflareRealtimeRequest(
+        appId, appSecret, `/sessions/${encodeURIComponent(subscriberSessionId)}/tracks/new`, 'POST', {
+          tracks: [{
+            location: 'remote',
+            sessionId: row.audio_publisher_session_id,
+            trackName: row.audio_track_name,
+          }],
+        },
+      );
+      const trackResult = Array.isArray(subscribed.tracks) ? subscribed.tracks[0] : null;
+      const offer = subscribed.sessionDescription;
+      if (!trackResult || trackResult.errorCode || trackResult.error ||
+          !offer || offer.type !== 'offer' || typeof offer.sdp !== 'string') {
+        throw new Error('cloudflare_sfu_subscribe_rejected');
+      }
+      const sessionToken = await new SignJWT({
+        sfuSessionId: subscriberSessionId,
+        roomId: row.id,
+      })
+        .setProtectedHeader({ alg: 'HS256' })
+        .setSubject(userId)
+        .setIssuer(ISSUER)
+        .setAudience(AUDIENCE)
+        .setIssuedAt()
+        .setExpirationTime('10m')
+        .sign(await signingKey(pool));
+      return c.json({
+        subscriberSessionId,
+        sessionToken,
+        sessionDescription: offer,
+      });
+    } catch (error) {
+      console.error('Cloudflare audio subscribe failed', error);
+      return c.json({ error: 'audio_subscribe_failed' }, 502);
+    }
+  });
+
+  routes.put('/api/v1/live-room/audio/renegotiate', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const userId = await verifyCustomer(c, pool);
+    if (!userId) return c.json({ error: 'unauthorized' }, 401);
+    const body = await c.req.json().catch(() => null) as any;
+    const token = typeof body?.sessionToken === 'string' ? body.sessionToken : '';
+    const sdp = body?.sessionDescription?.sdp;
+    const type = body?.sessionDescription?.type;
+    if (!token || type !== 'answer' || typeof sdp !== 'string' || sdp.length < 20 || sdp.length > 200000) {
+      return c.json({ error: 'invalid_sfu_answer' }, 400);
+    }
+    let subscriberSessionId = '';
+    try {
+      const verified = await jwtVerify(token, await signingKey(pool), {
+        issuer: ISSUER,
+        audience: AUDIENCE,
+      });
+      if (verified.payload.sub !== userId || typeof verified.payload.sfuSessionId !== 'string') {
+        return c.json({ error: 'invalid_audio_session' }, 403);
+      }
+      subscriberSessionId = verified.payload.sfuSessionId;
+    } catch {
+      return c.json({ error: 'invalid_audio_session' }, 403);
+    }
+    try {
+      const { appId, appSecret } = cloudflareRealtimeCredentials();
+      await cloudflareRealtimeRequest(
+        appId, appSecret, `/sessions/${encodeURIComponent(subscriberSessionId)}/renegotiate`, 'PUT', {
+          sessionDescription: { type: 'answer', sdp },
+        },
+      );
+      return c.json({ success: true });
+    } catch (error) {
+      console.error('Cloudflare audio renegotiation failed', error);
+      return c.json({ error: 'audio_renegotiation_failed' }, 502);
+    }
+  });
+
   routes.get('/api/v1/live-room', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     const userId=await verifyCustomer(c,pool);
     if(!userId)return c.json({error:'unauthorized'},401);
     const room=await pool.query(
       `SELECT id,code,title,description,status,admin_only_publish,allow_comments,allow_reactions,allow_gifts,
-              stream_url,started_at,question_enabled,question_text
+              stream_url,started_at,question_enabled,question_text,
+              audio_delivery_provider,audio_publisher_session_id,audio_track_name
        FROM public.live_rooms WHERE code='main' LIMIT 1`,
     );
     if(!room.rows[0])return c.json({error:'room_not_found'},404);
