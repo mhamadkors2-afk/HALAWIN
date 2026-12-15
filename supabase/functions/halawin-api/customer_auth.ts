@@ -1966,7 +1966,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if (!await can(pool, actor, 'rooms.manage')) return c.json({ error: 'forbidden' }, 403);
     const result = await pool.query(
       `SELECT code,title,description,status,admin_only_publish,allow_comments,
-              allow_reactions,allow_gifts,stream_url,scheduled_at,started_at,ended_at
+              allow_reactions,allow_gifts,stream_url,scheduled_at,started_at,ended_at,question_enabled,question_text
        FROM public.live_rooms WHERE code='main' LIMIT 1`,
     );
     return c.json({ room: result.rows[0] ?? null });
