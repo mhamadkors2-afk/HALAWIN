@@ -209,7 +209,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
         tokenPrice: price,
         freeSpins: spins,
         benefits: _planBenefits.text
-            .split('\\n')
+            .split('\n')
             .map((e) => e.trim())
             .where((e) => e.isNotEmpty)
             .take(30)
