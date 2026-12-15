@@ -12,16 +12,8 @@ class LiveRoomBroadcastScreen extends StatefulWidget {
 }
 
 class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
-  static const _rtcConfig = {
-    'iceServers': [
-      {'urls': 'stun:stun.l.google.com:19302'},
-    ],
-    'sdpSemantics': 'unified-plan',
-  };
-
   MediaStream? _microphone;
   RTCPeerConnection? _sfuPublisher;
-  Timer? _pollTimer;
   Timer? _activityTimer;
   List<Map<String, dynamic>> _liveComments = [];
   List<Map<String, dynamic>> _liveGifts = [];
@@ -30,11 +22,8 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   bool _loadingBans = false;
   String? _activityCursor;
   bool _refreshingActivity = false;
-  final Map<String, RTCPeerConnection> _peers = {};
-  int _cursor = 0;
   bool _broadcasting = false;
   bool _starting = false;
-  bool _polling = false;
   String? _error;
   Map<String, dynamic> _roomSettings = {};
   final TextEditingController _questionTextController = TextEditingController();
@@ -42,20 +31,9 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   bool _savingQuestion = false;
   bool _roomSettingsLoading = true;
 
-  int _intValue(dynamic value, {int fallback = 0}) {
-    if (value is num) return value.toInt();
-    return int.tryParse(value?.toString() ?? '') ?? fallback;
-  }
-
   List<Map<String, dynamic>> _rows(dynamic value) => value is List
       ? value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
       : <Map<String, dynamic>>[];
-
-  int? _nullableIntValue(dynamic value) {
-    if (value == null) return null;
-    if (value is num) return value.toInt();
-    return int.tryParse(value.toString());
-  }
 
   @override
   void initState() {
@@ -415,107 +393,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     }
   }
 
-  Future<void> _pollSignals() async {
-    if (!_broadcasting || _polling) return;
-    _polling = true;
-    try {
-      final data = await widget.auth.getLiveRoomSignals(afterId: _cursor);
-      final signals = data['signals'];
-      if (signals is List) {
-        for (final raw in signals) {
-          if (raw is! Map) continue;
-          final id = _intValue(raw['id']);
-          if (id > _cursor) _cursor = id;
-          final sender = raw['sender_id']?.toString() ?? '';
-          final event = raw['event_type']?.toString() ?? '';
-          final payload = raw['payload'] is Map ? Map<String, dynamic>.from(raw['payload'] as Map) : <String, dynamic>{};
-          if (sender.isEmpty) continue;
-          if (event == 'join') {
-            await _offerTo(sender);
-          } else if (event == 'answer') {
-            final peer = _peers[sender];
-            final sdp = payload['sdp']?.toString();
-            final type = payload['type']?.toString() ?? 'answer';
-            if (peer != null && sdp != null) {
-              await peer.setRemoteDescription(RTCSessionDescription(sdp, type));
-            }
-          } else if (event == 'ice') {
-            final peer = _peers[sender];
-            final candidate = payload['candidate']?.toString();
-            if (peer != null && candidate != null) {
-              try {
-                await peer.addCandidate(RTCIceCandidate(
-                  candidate,
-                  payload['sdpMid']?.toString(),
-                  _nullableIntValue(payload['sdpMLineIndex']),
-                ));
-              } catch (_) {}
-            }
-          } else if (event == 'leave') {
-            await _closePeer(sender);
-          }
-        }
-      }
-      if (mounted) setState(() {});
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
-    } finally {
-      _polling = false;
-    }
-  }
-
-  Future<void> _offerTo(String userId) async {
-    if (_peers.containsKey(userId)) return;
-    if (_peers.length >= 8) {
-      await widget.auth.sendLiveRoomSignal(
-        eventType: 'leave',
-        targetId: userId,
-        payload: {'reason': 'listener_limit_reached'},
-      );
-      return;
-    }
-    final stream = _microphone;
-    if (stream == null) return;
-    final peer = await createPeerConnection(_rtcConfig);
-    _peers[userId] = peer;
-    for (final track in stream.getAudioTracks()) {
-      await peer.addTrack(track, stream);
-    }
-    peer.onIceCandidate = (candidate) {
-      final value = candidate.candidate;
-      if (value == null || value.isEmpty) return;
-      unawaited(widget.auth.sendLiveRoomSignal(
-        eventType: 'ice',
-        targetId: userId,
-        payload: {
-          'candidate': value,
-          'sdpMid': candidate.sdpMid,
-          'sdpMLineIndex': candidate.sdpMLineIndex,
-        },
-      ));
-    };
-    final offer = await peer.createOffer();
-    await peer.setLocalDescription(offer);
-    await widget.auth.sendLiveRoomSignal(
-      eventType: 'offer',
-      targetId: userId,
-      payload: {'sdp': offer.sdp, 'type': offer.type},
-    );
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _closePeer(String userId) async {
-    final peer = _peers.remove(userId);
-    if (peer != null) {
-      await peer.close();
-      await peer.dispose();
-    }
-    if (mounted) setState(() {});
-  }
-
   Future<void> _stopBroadcast({bool notify = true}) async {
-    _pollTimer?.cancel();
-    _pollTimer = null;
     await widget.auth.unsubscribeLiveRoomComments();
     _activityTimer?.cancel();
     _activityTimer = null;
@@ -549,10 +427,6 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     if (peer != null) {
       await peer.close().catchError((_) {});
       await peer.dispose().catchError((_) {});
-    }
-    final ids = _peers.keys.toList();
-    for (final id in ids) {
-      await _closePeer(id);
     }
     await _releaseMedia();
     if (mounted) setState(() {
@@ -732,15 +606,6 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
               Text('SFU', style: const TextStyle(fontWeight: FontWeight.w900, color: violet)),
             ]),
           ),
-          if (_peers.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            const Text('المتصلون الآن', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: _peers.keys.map((id) => Chip(
-              avatar: const CircleAvatar(child: Icon(Icons.headphones_rounded, size: 15)),
-              label: Text('مستمع ${id.substring(0, id.length > 6 ? 6 : id.length)}'),
-            )).toList()),
-          ],
           Container(
             margin: const EdgeInsets.only(top: 14),
             padding: const EdgeInsets.all(15),
