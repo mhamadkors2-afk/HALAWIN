@@ -50,6 +50,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
   bool _wheelEnabled = false;
   int _wheelReferenceSpins = 1000;
   String? _versionId;
+  String? _wheelStatus;
 
   @override
   void initState() {
@@ -339,38 +340,100 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
   }
 
   Future<void> _createWheelVersion() async {
-    if (_wheelSegments.length < 2) { _message('أضف خانتين على الأقل قبل إنشاء إصدار الاحتمالات.'); return; }
-    final total = _wheelSegments.fold<int>(0, (sum, row) => sum + (int.tryParse((row['probabilityBps'] ?? row['probability_bps'] ?? '0').toString()) ?? 0));
-    if (total != 10000) { _message('مجموع احتمالات الخانات يجب أن يساوي 100%. المجموع الحالي ${(total / 100).toStringAsFixed(2)}%.'); return; }
-    setState(() => _busy = true);
+    if (_busy) return;
+    final segments = _wheelSegments.map((row) => {
+      'code': (row['code'] ?? '').toString().trim().toLowerCase(),
+      'label': (row['label'] ?? '').toString().trim(),
+      'prizeType': (row['prizeType'] ?? row['prize_type'] ?? '').toString(),
+      'prizeValue': int.tryParse((row['prizeValue'] ?? row['prize_value'] ?? '0').toString()) ?? -1,
+      'probabilityBps': int.tryParse((row['probabilityBps'] ?? row['probability_bps'] ?? '0').toString()) ?? -1,
+      'isActive': row['isActive'] ?? (row['is_active'] == true),
+      if ((row['prizeType'] ?? row['prize_type']) == 'PHYSICAL')
+        'inventoryId': row['inventoryId'] ?? row['inventory_id'],
+      if (row['imageUrl'] != null || row['image_url'] != null)
+        'imageUrl': row['imageUrl'] ?? row['image_url'],
+    }).toList();
+
+    void reject(String message) {
+      if (!mounted) return;
+      setState(() {
+        _wheelStatus = message;
+        _error = null;
+      });
+    }
+
+    if (segments.length < 2) {
+      reject('لم يتم الإرسال: أضف خانتين على الأقل، ثم اضغط حفظ ونشر.');
+      return;
+    }
+    if (segments.length > 32) {
+      reject('لا يمكن نشر أكثر من 32 خانة في الإصدار الواحد.');
+      return;
+    }
+    final codes = segments.map((s) => s['code'].toString()).toList();
+    if (codes.toSet().length != codes.length) {
+      reject('رمز الخانة مكرر. اجعل لكل خانة رمزاً إنجليزياً مختلفاً.');
+      return;
+    }
+    final total = segments.fold<int>(0, (sum, row) => sum + (row['probabilityBps'] as int));
+    if (segments.any((row) =>
+        (row['code'] as String).length < 2 ||
+        (row['label'] as String).isEmpty ||
+        (row['prizeValue'] as int) < 0 ||
+        (row['probabilityBps'] as int) < 0 ||
+        (row['probabilityBps'] as int) > 10000 ||
+        row['isActive'] is! bool)) {
+      reject('بيانات إحدى الخانات غير مكتملة أو غير صالحة. افتح الخانة وعدّل بياناتها.');
+      return;
+    }
+    if (total != 10000) {
+      reject('لم يتم الإرسال: مجموع احتمالات الخانات يجب أن يساوي 100%. المجموع الحالي ${(total / 100).toStringAsFixed(2)}%.');
+      return;
+    }
+    final tokenCost = int.tryParse(_wheelCost.text.trim());
+    final dailySpins = int.tryParse(_dailySpins.text.trim());
+    if (tokenCost == null || tokenCost < 0 || dailySpins == null || dailySpins < 0 || dailySpins > 100) {
+      reject('تحقق من تكلفة اللفة واللفات المجانية؛ التكلفة لا تقل عن صفر واللفات اليومية بين 0 و100.');
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+      _wheelStatus = 'جارٍ إرسال الخانات إلى الخادم...';
+    });
     try {
-      final segments = _wheelSegments.map((row) => {
-        'code': row['code'], 'label': row['label'],
-        'prizeType': row['prizeType'] ?? row['prize_type'],
-        'prizeValue': int.tryParse((row['prizeValue'] ?? row['prize_value'] ?? '0').toString()) ?? 0,
-        'probabilityBps': int.tryParse((row['probabilityBps'] ?? row['probability_bps'] ?? '0').toString()) ?? 0,
-        'isActive': row['isActive'] ?? (row['is_active'] == true),
-        if ((row['prizeType'] ?? row['prize_type']) == 'PHYSICAL') 'inventoryId': row['inventoryId'] ?? row['inventory_id'],
-        if (row['image_url'] != null) 'imageUrl': row['image_url'],
-      }).toList();
       final response = await widget.auth.createWheelVersion(
         segments: segments,
         notes: _wheelVersionNotes.text,
         publish: true,
         enabled: true,
-        tokenCost: int.tryParse(_wheelCost.text) ?? 0,
-        dailyFreeSpins: int.tryParse(_dailySpins.text) ?? 0,
+        tokenCost: tokenCost,
+        dailyFreeSpins: dailySpins,
       );
       final version = response['version'];
       final versionId = version is Map ? version['id']?.toString() : null;
-      final savedSegments = _wheelSegments.map((row) => Map<String, dynamic>.from(row)).toList();
+      if (versionId == null || versionId.isEmpty) {
+        throw Exception('استجاب الخادم دون إرجاع رقم إصدار محفوظ.');
+      }
+      if (mounted) setState(() => _wheelStatus = 'تم استلام تأكيد الخادم. جارٍ التحقق من الإصدار المنشور...');
       await _refresh();
       if (mounted) {
-        setState(() { _versionId = versionId; _wheelSegments = savedSegments; });
-        _message('تم حفظ الخانات ونشر الإصدار الجديد وتفعيل العجلة للمستخدمين.');
+        setState(() {
+          _versionId = versionId;
+          _wheelStatus = 'نجح الحفظ والنشر. رقم الإصدار: ${version['version_number'] ?? '—'}.';
+        });
       }
-    } catch (e) { if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', '')); }
-    finally { if (mounted) setState(() => _busy = false); }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.toString().replaceFirst('Exception: ', '');
+          _wheelStatus = 'فشل حفظ الخانات. راجع رسالة الخطأ أعلاه.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _saveWheel() async {
@@ -680,7 +743,21 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
          );
        }),
        TextField(controller: _wheelVersionNotes, decoration: const InputDecoration(labelText: 'ملاحظات إصدار الاحتمالات')),
-       OutlinedButton.icon(onPressed: _busy ? null : _createWheelVersion, icon: const Icon(Icons.rule_folder_outlined), label: const Text('حفظ ونشر الخانات للمستخدمين')),
+       if (_wheelStatus != null)
+         Padding(
+           padding: const EdgeInsets.only(top: 8, bottom: 4),
+           child: Text(_wheelStatus!, style: TextStyle(
+             color: _wheelStatus!.startsWith('نجح') ? Colors.green : Theme.of(context).colorScheme.primary,
+             fontWeight: FontWeight.w700,
+           )),
+         ),
+       OutlinedButton.icon(
+         onPressed: _busy ? null : _createWheelVersion,
+         icon: _busy
+             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+             : const Icon(Icons.publish_rounded),
+         label: Text(_busy ? 'جارٍ حفظ ونشر الخانات...' : 'حفظ ونشر الخانات للمستخدمين'),
+       ),
        FilledButton(onPressed: _busy ? null : _saveWheel, child: const Text('حفظ إعدادات العجلة')),
     ]))),
     Text('مطالبات الجوائز • ${_claims.length}', style: Theme.of(context).textTheme.titleMedium),
