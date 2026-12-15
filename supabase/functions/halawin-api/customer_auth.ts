@@ -1732,7 +1732,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
          (s.startsAt&&s.endsAt&&Date.parse(String(s.endsAt))<=Date.parse(String(s.startsAt))))||
        segments.reduce((sum:number,s:any)=>sum+Number(s.probabilityBps),0)!==10000||
         (body?.publish===true&&(body?.enabled!==true||!Number.isSafeInteger(Number(body?.tokenCost))||Number(body.tokenCost)<0||
-          !Number.isInteger(Number(body?.dailyFreeSpins))||Number(body.dailyFreeSpins)<0||Number(body.dailyFreeSpins)>100)){
+          !Number.isInteger(Number(body?.dailyFreeSpins))||Number(body.dailyFreeSpins)<0||Number(body.dailyFreeSpins)>100))){
       return c.json({error:'invalid_probability_distribution_or_segments'},400);
     }
     const client=await pool.connect();
