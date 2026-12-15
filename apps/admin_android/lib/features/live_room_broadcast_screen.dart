@@ -256,16 +256,13 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
         await _stopBroadcast(notify: false);
         return;
       }
-      final comments = _rows(data['comments']);
       final gifts = _rows(data['gifts']);
       final reactions = _rows(data['reactions']);
       setState(() {
         if (_activityCursor == null) {
-          _liveComments = _mergeActivityRows([], comments);
           _liveGifts = _mergeActivityRows([], gifts);
           _liveReactions = _mergeActivityRows([], reactions);
         } else {
-          _liveComments = _mergeActivityRows(_liveComments, comments);
           _liveGifts = _mergeActivityRows(_liveGifts, gifts);
           _liveReactions = _mergeActivityRows(_liveReactions, reactions);
         }
