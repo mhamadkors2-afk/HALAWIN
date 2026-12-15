@@ -2086,11 +2086,21 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const allowGifts = body?.allowGifts === true;
     const questionEnabled = body?.questionEnabled === true;
     const questionText = typeof body?.questionText === 'string' ? body.questionText.trim() : '';
-    if (!title || title.length > 120 || (description && description.length > 1000) ||
-        !['closed','scheduled','live'].includes(status) || typeof adminOnlyPublish !== 'boolean' ||
-        (questionText.length > 300 || (questionEnabled && !questionText) ||
-        (streamUrl !== null && (typeof streamUrl !== 'string' || streamUrl.length > 2048 ||
-          !/^https:\/\//i.test(streamUrl) || !URL.canParse(streamUrl)))) {
+    if (
+      !title ||
+      title.length > 120 ||
+      (description !== null && description.length > 1000) ||
+      !['closed','scheduled','live'].includes(status) ||
+      typeof adminOnlyPublish !== 'boolean' ||
+      questionText.length > 300 ||
+      (questionEnabled && !questionText) ||
+      (streamUrl !== null && (
+        typeof streamUrl !== 'string' ||
+        streamUrl.length > 2048 ||
+        !/^https:\/\//i.test(streamUrl) ||
+        !URL.canParse(streamUrl)
+      ))
+    ) {
       return c.json({ error: 'validation_error' }, 400);
     }
     const client = await pool.connect();
