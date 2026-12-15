@@ -93,6 +93,29 @@ jobs:
                   path.write_text(source)
               print(f"Release signing configured in {path}")
           PY
+      - name: Set minimum Android version to 7.0 (API 24)
+        working-directory: apps/mobile
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          candidates = [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")]
+          found = False
+          for path in candidates:
+              if not path.exists():
+                  continue
+              source = path.read_text()
+              updated = re.sub(r"(?m)^(\\s*)minSdk\\s*=\\s*flutter\\.minSdkVersion\\s*$", r"\\g<1>minSdk = 24", source)
+              updated = re.sub(r"(?m)^(\\s*)minSdkVersion\\s+flutter\\.minSdkVersion\\s*$", r"\\g<1>minSdkVersion 24", updated)
+              if updated != source:
+                  path.write_text(updated)
+                  found = True
+              if re.search(r"(?m)^\\s*minSdk\\s*=\\s*24\\s*$", updated) or re.search(r"(?m)^\\s*minSdkVersion\\s+24\\s*$", updated):
+                  found = True
+          if not found:
+              raise SystemExit("Could not set Android minSdk to API 24")
+          print("Both Android variants target minimum API 24 (Android 7.0).")
+          PY
       - name: Resolve packages and analyze
         working-directory: apps/mobile
         run: |
@@ -102,17 +125,16 @@ jobs:
       - name: Build debug APK
         working-directory: apps/mobile
         run: flutter build apk --debug
-      - name: Build optimized split release APKs
+      - name: Build one universal release APK
         working-directory: apps/mobile
-        run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm
-      - name: Verify release APK signatures
+        run: flutter build apk --release --target-platform android-arm,android-arm64
+      - name: Verify universal release APK signature
         working-directory: apps/mobile
         run: |
           set -euo pipefail
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
           test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: halawin-android-debug
@@ -121,10 +143,8 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
-          name: halawin-android-release-split
-          path: |
-            apps/mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-            apps/mobile/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          name: halawin-android-universal
+          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -181,6 +201,29 @@ jobs:
                   path.write_text(source)
               print(f"Release signing configured in {path}")
           PY
+      - name: Set minimum Android version to 7.0 (API 24)
+        working-directory: apps/admin_android
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          candidates = [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")]
+          found = False
+          for path in candidates:
+              if not path.exists():
+                  continue
+              source = path.read_text()
+              updated = re.sub(r"(?m)^(\\s*)minSdk\\s*=\\s*flutter\\.minSdkVersion\\s*$", r"\\g<1>minSdk = 24", source)
+              updated = re.sub(r"(?m)^(\\s*)minSdkVersion\\s+flutter\\.minSdkVersion\\s*$", r"\\g<1>minSdkVersion 24", updated)
+              if updated != source:
+                  path.write_text(updated)
+                  found = True
+              if re.search(r"(?m)^\\s*minSdk\\s*=\\s*24\\s*$", updated) or re.search(r"(?m)^\\s*minSdkVersion\\s+24\\s*$", updated):
+                  found = True
+          if not found:
+              raise SystemExit("Could not set Android minSdk to API 24")
+          print("Both Android variants target minimum API 24 (Android 7.0).")
+          PY
       - name: Resolve packages, analyze and test
         working-directory: apps/admin_android
         run: |
@@ -190,17 +233,16 @@ jobs:
       - name: Build Admin debug APK for CI testing
         working-directory: apps/admin_android
         run: flutter build apk --debug
-      - name: Build optimized Admin release APKs
+      - name: Build one universal Admin release APK
         working-directory: apps/admin_android
-        run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm
-      - name: Verify Admin release APK signatures
+        run: flutter build apk --release --target-platform android-arm,android-arm64
+      - name: Verify universal Admin release APK signature
         working-directory: apps/admin_android
         run: |
           set -euo pipefail
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
           test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
         with:
           name: halawin-admin-android-debug
@@ -209,10 +251,8 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
-          name: halawin-admin-android-release-split
-          path: |
-            apps/admin_android/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-            apps/admin_android/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+          name: halawin-admin-android-universal
+          path: apps/admin_android/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -229,17 +269,17 @@ jobs:
           path: user-release
       - uses: actions/download-artifact@v4
         with:
-          name: halawin-admin-android-release-split
-          path: admin-release-optimized
+          name: halawin-admin-android-universal
+          path: admin-release-universal
       - uses: actions/download-artifact@v4
         with:
-          name: halawin-android-release-split
-          path: user-release-optimized
+          name: halawin-android-universal
+          path: user-release-universal
       - name: Give each Android app a unique release filename
         run: |
           mv user-release/app-debug.apk user-release/HALAWIN-User-debug.apk
-          mv admin-release-optimized/app-arm64-v8a-release.apk admin-release-optimized/HALAWIN-Admin-arm64-v8a.apk
-          mv admin-release-optimized/app-armeabi-v7a-release.apk admin-release-optimized/HALAWIN-Admin-armeabi-v7a.apk
+          mv admin-release-universal/app-release.apk admin-release-universal/HALAWIN-Admin-universal.apk
+          mv user-release-universal/app-release.apk user-release-universal/HALAWIN-User-universal.apk
       - name: Align android-latest tag with the exact build commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -257,10 +297,8 @@ jobs:
           overwrite_files: true
           files: |
             user-release/HALAWIN-User-debug.apk
-            user-release-optimized/app-arm64-v8a-release.apk
-            user-release-optimized/app-armeabi-v7a-release.apk
-            admin-release-optimized/HALAWIN-Admin-arm64-v8a.apk
-            admin-release-optimized/HALAWIN-Admin-armeabi-v7a.apk
+            user-release-universal/HALAWIN-User-universal.apk
+            admin-release-universal/HALAWIN-Admin-universal.apk
       - name: Verify Supabase Edge API health
         run: |
           set -euo pipefail
