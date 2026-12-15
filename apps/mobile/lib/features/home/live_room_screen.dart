@@ -336,38 +336,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     ),
   );
 
-  Future<void> _openStickerPicker() async {
-    if (_room['status'] != 'live') return;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('إرفاق ملصق تفاعلي', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
-          const SizedBox(height: 14),
-          Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.spaceBetween, children: [
-            _stickerOption(sheetContext, 'laugh', 'ضاحك', Icons.sentiment_very_satisfied_rounded),
-            _stickerOption(sheetContext, 'cry', 'يبكي', Icons.sentiment_dissatisfied_rounded),
-            _stickerOption(sheetContext, 'happy', 'سعيد', Icons.mood_rounded),
-            _stickerOption(sheetContext, 'like', 'إعجاب', Icons.thumb_up_alt_rounded),
-            _stickerOption(sheetContext, 'angry', 'غاضب', Icons.sentiment_very_dissatisfied_rounded),
-          ]),
-        ]),
-      ),
-    );
-  }
-
-  Widget _stickerOption(BuildContext sheetContext, String code, String label, IconData icon) => SizedBox(
-    width: 92,
-    child: OutlinedButton(
-      onPressed: () { Navigator.pop(sheetContext); _react(code); },
-      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 25), const SizedBox(height: 5), Text(label, style: const TextStyle(fontSize: 11))]),
-    ),
-  );
-
   Future<void> _refreshRoomActivity() async {
     try {
       final data = await widget.auth.getLiveRoom();
@@ -728,14 +696,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                Row(children: [
-                  _roomShortcut(Icons.forum_rounded, 'التعليقات', () => _scrollTo(_commentsKey)),
-                  const SizedBox(width: 8),
-                  _roomShortcut(Icons.card_giftcard_rounded, 'الهدايا', () => _scrollTo(_giftsKey)),
-                  const SizedBox(width: 8),
-                  _roomShortcut(Icons.add_reaction_rounded, 'ملصق تفاعلي', _openStickerPicker),
-                ]),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   Container(
@@ -919,11 +879,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         const Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFD16A), size: 18),
                         const SizedBox(width: 7),
                         Flexible(child: Text(
-                          '\${gift['display_name'] ?? 'عضو'} أرسل \${gift['gift_title'] ?? 'هدية'}',
+                          '${gift['display_name'] ?? 'عضو'} أرسل ${gift['gift_title'] ?? 'هدية'}',
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12),
                         )),
                         const SizedBox(width: 6),
-                        Text('×\${gift['quantity'] ?? 1}', style: const TextStyle(color: Color(0xFF35F4E2), fontWeight: FontWeight.w900)),
+                        Text('×${gift['quantity'] ?? 1}', style: const TextStyle(color: Color(0xFF35F4E2), fontWeight: FontWeight.w900)),
                       ]),
                     ),
                   )),
@@ -934,6 +894,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
             ),
       bottomNavigationBar: live
           ? SafeArea(
+              maintainBottomViewPadding: true,
               child: Container(
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                 decoration: BoxDecoration(
@@ -960,6 +921,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         fillColor: const Color(0xFF292A42),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
+                        suffixIcon: IconButton(
+                          tooltip: 'إرسال التعليق',
+                          onPressed: _sendingComment || !allowComments || _commentBanned ? null : _sendComment,
+                          icon: Icon(_sendingComment ? Icons.hourglass_top_rounded : Icons.send_rounded, color: const Color(0xFF35F4E2), size: 19),
+                        ),
                       ),
                     ),
                   ),
@@ -977,12 +943,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       onPressed: allowReactions ? () => _react('heart') : null,
                       icon: const Icon(Icons.favorite_rounded, color: Color(0xFFFF4E87), size: 25),
                     ),
-                  ),
-                  const SizedBox(width: 2),
-                  IconButton(
-                    tooltip: 'إرسال التعليق',
-                    onPressed: _sendingComment || !allowComments || _commentBanned ? null : _sendComment,
-                    icon: Icon(_sendingComment ? Icons.hourglass_top_rounded : Icons.send_rounded, color: const Color(0xFF35F4E2)),
                   ),
                 ]),
               ),
