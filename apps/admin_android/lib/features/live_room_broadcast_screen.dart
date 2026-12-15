@@ -62,9 +62,8 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
 
   @override
   void dispose() {
-    _questionTextController.dispose();
-    unawaited(widget.auth.unsubscribeLiveRoomComments());
     unawaited(_stopBroadcast(notify: true));
+    _questionTextController.dispose();
     super.dispose();
   }
 
