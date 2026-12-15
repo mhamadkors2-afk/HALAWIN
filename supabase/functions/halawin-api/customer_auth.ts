@@ -1730,7 +1730,9 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
          (s.startsAt!==undefined&&s.startsAt!==null&&s.startsAt!==''&&!Number.isFinite(Date.parse(String(s.startsAt))))||
          (s.endsAt!==undefined&&s.endsAt!==null&&s.endsAt!==''&&!Number.isFinite(Date.parse(String(s.endsAt))))||
          (s.startsAt&&s.endsAt&&Date.parse(String(s.endsAt))<=Date.parse(String(s.startsAt))))||
-       segments.reduce((sum:number,s:any)=>sum+Number(s.probabilityBps),0)!==10000){
+       segments.reduce((sum:number,s:any)=>sum+Number(s.probabilityBps),0)!==10000||
+        (body?.publish===true&&(body?.enabled!==true||!Number.isSafeInteger(Number(body?.tokenCost))||Number(body.tokenCost)<0||
+          !Number.isInteger(Number(body?.dailyFreeSpins))||Number(body.dailyFreeSpins)<0||Number(body.dailyFreeSpins)>100)){
       return c.json({error:'invalid_probability_distribution_or_segments'},400);
     }
     const client=await pool.connect();
@@ -1757,13 +1759,31 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
             segment.startsAt||null,segment.endsAt||null],
         );
       }
+      if(body.publish===true){
+        await client.query(
+          `UPDATE public.wheel_probability_versions SET status='archived'
+           WHERE status='current' AND id<>$1::uuid`,[version.rows[0].id],
+        );
+        await client.query(
+          `UPDATE public.wheel_probability_versions SET status='current',activated_at=now()
+           WHERE id=$1::uuid`,[version.rows[0].id],
+        );
+        const activated=await client.query(
+          `UPDATE public.wheel_configs SET enabled=true,token_cost=$1::bigint,daily_free_spins=$2,
+           current_version_id=$3::uuid,updated_by=$4::uuid,updated_at=now()
+           WHERE id=1 RETURNING id`,
+          [Number(body.tokenCost),Number(body.dailyFreeSpins),version.rows[0].id,actor],
+        );
+        if(activated.rowCount!==1)throw new Error('wheel_config_missing');
+      }
       await client.query(
         `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
-         VALUES($1::uuid,'wheel.probability_version_created','wheel_probability_version',$2,$3::jsonb)`,
-        [actor,version.rows[0].id,JSON.stringify({version:Number(version.rows[0].version_number),segments:segments.length,totalProbabilityBps:10000})],
+         VALUES($1::uuid,$2,'wheel_probability_version',$3,$4::jsonb)`,
+        [actor,body.publish===true?'wheel.probability_version_published':'wheel.probability_version_created',
+          version.rows[0].id,JSON.stringify({version:Number(version.rows[0].version_number),segments:segments.length,totalProbabilityBps:10000,published:body.publish===true})],
       );
       await client.query('COMMIT');
-      return c.json({version:version.rows[0]},201);
+      return c.json({version:version.rows[0],published:body.publish===true},201);
     }catch(error){
       await client.query('ROLLBACK').catch(()=>undefined);
       console.error('Wheel version create failed',error);
