@@ -96,6 +96,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       // Keep the room controls usable if the moderation list is temporarily unavailable.
     } finally {
       _loadingBans = false;
+      if (mounted) setState(() {});
     }
   }
 
