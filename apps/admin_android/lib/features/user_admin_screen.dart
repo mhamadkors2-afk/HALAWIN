@@ -79,6 +79,74 @@ class _UserAdminScreenState extends State<UserAdminScreen> {
     finally { reason.dispose(); if (mounted) setState(() => _busy = false); }
   }
 
+  Future<void> _resetPassword(Map<String, dynamic> user) async {
+    final password = TextEditingController();
+    final confirm = TextEditingController();
+    final reason = TextEditingController();
+    String? validation;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(builder: (context, setDialog) => AlertDialog(
+        title: const Text('إعادة تعيين كلمة المرور'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('الحساب: ${user['display_name'] ?? user['phone_e164'] ?? 'مستخدم'}'),
+          const SizedBox(height: 12),
+          TextField(controller: password, obscureText: true, autofillHints: const [AutofillHints.newPassword],
+            decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة')),
+          const SizedBox(height: 8),
+          TextField(controller: confirm, obscureText: true,
+            decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور')),
+          const SizedBox(height: 8),
+          TextField(controller: reason, maxLines: 2,
+            decoration: const InputDecoration(labelText: 'سبب إعادة التعيين')),
+          if (validation != null) Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(validation!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+          const SizedBox(height: 8),
+          Text('سيتم إنهاء جميع جلسات هذا المستخدم، وسيحتاج إلى تسجيل الدخول بكلمة المرور الجديدة.',
+            style: Theme.of(context).textTheme.bodySmall),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            if (password.text.length < 10 || password.text.length > 128) {
+              setDialog(() => validation = 'كلمة المرور يجب أن تكون بين 10 و128 حرفاً.');
+              return;
+            }
+            if (password.text != confirm.text) {
+              setDialog(() => validation = 'كلمتا المرور غير متطابقتين.');
+              return;
+            }
+            if (reason.text.trim().length < 3) {
+              setDialog(() => validation = 'اكتب سبباً واضحاً لإعادة التعيين.');
+              return;
+            }
+            Navigator.pop(context, true);
+          }, child: const Text('تعيين كلمة المرور')),
+        ],
+      )),
+    );
+    if (result != true) {
+      password.dispose(); confirm.dispose(); reason.dispose();
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final revoked = await widget.auth.resetCustomerPassword(
+        userId: user['id'].toString(),
+        password: password.text,
+        reason: reason.text.trim(),
+      );
+      if (mounted) _message('تم تغيير كلمة المرور وإنهاء $revoked جلسة/جلسات قديمة.');
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      password.dispose(); confirm.dispose(); reason.dispose();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _adjustTokens(Map<String, dynamic> user) async {
     final amount = TextEditingController();
     final reason = TextEditingController();
@@ -189,6 +257,7 @@ class _UserAdminScreenState extends State<UserAdminScreen> {
                               Wrap(spacing: 8, children: [
                                 OutlinedButton.icon(onPressed: _busy ? null : () => _changeStatus(user), icon: const Icon(Icons.manage_accounts_outlined), label: const Text('حالة الحساب')),
                                 FilledButton.tonalIcon(onPressed: _busy ? null : () => _adjustTokens(user), icon: const Icon(Icons.add_card_rounded), label: const Text('إضافة توكنز')),
+                                OutlinedButton.icon(onPressed: _busy ? null : () => _resetPassword(user), icon: const Icon(Icons.lock_reset_rounded), label: const Text('إعادة كلمة المرور')),
                               ]),
                             ])),
                           );
