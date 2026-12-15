@@ -1290,7 +1290,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
       if(!selected)selected=eligible[eligible.length-1];
       if(selected.inventory_id){
         const inv=await client.query(
-          'SELECT stock_total,stock_remaining FROM public.wheel_prize_inventory WHERE id=$1::uuid FOR UPDATE',
+          'SELECT stock_total,stock_remaining,is_active FROM public.wheel_prize_inventory WHERE id=$1::uuid FOR UPDATE',
           [selected.inventory_id],
         );
         if(inv.rowCount!==1||!inv.rows[0].is_active||
