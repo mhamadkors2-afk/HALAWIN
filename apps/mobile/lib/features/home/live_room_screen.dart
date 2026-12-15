@@ -782,11 +782,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         gradient: isPremium && (styleKey != 'standard' || frameKey != 'standard')
                             ? frameGradient
                             : null,
-                        color: isPremium && (styleKey != 'standard' || frameKey != 'standard') ? null : theme.colorScheme.surface,
+                        color: isPremium && (styleKey != 'standard' || frameKey != 'standard') ? null : Colors.transparent,
                         borderRadius: BorderRadius.circular(17),
                         border: Border.all(
-                          color: isPremium ? frameColor.withValues(alpha: .92) : theme.colorScheme.outlineVariant.withValues(alpha: .45),
-                          width: isPremium ? 1.8 : 1,
+                          color: isPremium ? frameColor.withValues(alpha: .92) : Colors.transparent,
+                          width: isPremium ? 1.8 : 0,
                         ),
                         boxShadow: isPremium && (styleKey == 'premium_glow' || frameKey != 'standard')
                             ? [
@@ -869,6 +869,31 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     ),
                     title: Text('${gift['display_name'] ?? 'عضو'} أرسل ${gift['gift_title'] ?? 'هدية'}'),
                     subtitle: Text('${gift['quantity']} × ${gift['total_tokens']} توكنز'),
+                  )),
+                ],
+                if (_gifts.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  ..._gifts.take(6).map((gift) => Padding(
+                    padding: const EdgeInsets.only(bottom: 9, left: 44),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(colors: [Color(0xFF4A285B), Color(0xFF27365B)]),
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(color: const Color(0xFFFFC65C).withValues(alpha: .75)),
+                        boxShadow: [BoxShadow(color: const Color(0xFFFFC65C).withValues(alpha: .14), blurRadius: 12)],
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFD16A), size: 18),
+                        const SizedBox(width: 7),
+                        Flexible(child: Text(
+                          '\${gift['display_name'] ?? 'عضو'} أرسل \${gift['gift_title'] ?? 'هدية'}',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12),
+                        )),
+                        const SizedBox(width: 6),
+                        Text('×\${gift['quantity'] ?? 1}', style: const TextStyle(color: Color(0xFF35F4E2), fontWeight: FontWeight.w900)),
+                      ]),
+                    ),
                   )),
                 ],
                 const SizedBox(height: 16),
