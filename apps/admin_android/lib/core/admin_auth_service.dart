@@ -195,7 +195,10 @@ class AdminAuthService {
     required void Function(String userId, bool banned) onBan,
   }) async {
     await unsubscribeLiveRoomComments();
-    final channel = _realtime.channel('halawin:live:main');
+    final channel = _realtime.channel(
+      'halawin:live:main',
+      opts: const RealtimeChannelConfig(private: true),
+    );
     channel.onBroadcast(event: 'comment', callback: (payload) {
       final raw = payload['payload'];
       if (raw is Map) onComment(Map<String, dynamic>.from(raw));
