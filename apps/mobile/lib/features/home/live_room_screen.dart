@@ -39,6 +39,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   final GlobalKey _giftsKey = GlobalKey();
   final List<OverlayEntry> _heartEntries = [];
   final List<Timer> _heartTimers = [];
+  final Set<String> _seenReactionIds = {};
 
   @override
   void initState() {
@@ -91,6 +92,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         _commentBanned = data['commentBanned'] == true;
         _gifts = room['status'] == 'live' ? _rows(data['gifts']) : <Map<String, dynamic>>[];
         _reactions = room['status'] == 'live' ? _rows(data['reactions']) : <Map<String, dynamic>>[];
+        _seenReactionIds
+          ..clear()
+          ..addAll(_reactions.map((reaction) => reaction['id']?.toString() ?? '').where((id) => id.isNotEmpty));
         _catalog = _rows(data['catalog']);
       });
       if (room['status'] == 'live') {
@@ -345,13 +349,26 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           : <String, dynamic>{};
       final wasLive = _room['status'] == 'live';
       final isLive = room['status'] == 'live';
+      final incomingReactions = isLive ? _rows(data['reactions']) : <Map<String, dynamic>>[];
+      final freshHearts = <Map<String, dynamic>>[];
+      for (final reaction in incomingReactions) {
+        final id = reaction['id']?.toString() ?? '';
+        if (id.isEmpty || !_seenReactionIds.add(id)) continue;
+        if (reaction['reaction_code'] == 'heart' &&
+            reaction['user_id']?.toString() != _myUserId) {
+          freshHearts.add(reaction);
+        }
+      }
       setState(() {
         _room = room;
         _commentBanned = data['commentBanned'] == true;
         _gifts = isLive ? _rows(data['gifts']) : <Map<String, dynamic>>[];
-        _reactions = isLive ? _rows(data['reactions']) : <Map<String, dynamic>>[];
+        _reactions = incomingReactions;
         if (!isLive) _comments = [];
       });
+      for (final _ in freshHearts.take(8)) {
+        if (mounted) _showFloatingHeart();
+      }
       if (isLive && !wasLive) {
         if (_myUserId == null) {
           try {
@@ -374,7 +391,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     final overlay = Overlay.of(context);
     late final OverlayEntry entry;
     entry = OverlayEntry(builder: (context) => Positioned(
-      right: 28,
+      right: 28 + ((_heartEntries.length % 4) * 27),
       bottom: 112,
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
