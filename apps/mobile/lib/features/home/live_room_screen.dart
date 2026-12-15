@@ -26,7 +26,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   bool _loading = true;
   bool _busy = false;
   bool _sendingComment = false;
-  Timer? _commentSyncTimer;
+  bool _commentBanned = false;
+  String? _myUserId;
   String? _error;
   Map<String, dynamic> _room = {};
   List<Map<String, dynamic>> _comments = [];
@@ -41,12 +42,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     super.initState();
     _renderer.initialize();
     _refresh();
-    _commentSyncTimer = Timer.periodic(const Duration(seconds: 3), (_) => _syncCommentsQuietly());
   }
 
   @override
   void dispose() {
-    _commentSyncTimer?.cancel();
+    unawaited(widget.auth.unsubscribeLiveRoomComments());
     _comment.dispose();
     _player.dispose();
     _signalTimer?.cancel();
@@ -80,11 +80,27 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           : <String, dynamic>{};
       setState(() {
         _room = room;
-        _comments = room['status'] == 'live' ? _rows(data['comments']) : <Map<String, dynamic>>[];
+        _comments = <Map<String, dynamic>>[];
+        _commentBanned = data['commentBanned'] == true;
         _gifts = room['status'] == 'live' ? _rows(data['gifts']) : <Map<String, dynamic>>[];
         _reactions = room['status'] == 'live' ? _rows(data['reactions']) : <Map<String, dynamic>>[];
         _catalog = _rows(data['catalog']);
       });
+      if (room['status'] == 'live') {
+        if (_myUserId == null) {
+          try {
+            final me = await widget.auth.getCurrentUser();
+            final user = me['user'];
+            if (user is Map) _myUserId = user['id']?.toString();
+          } catch (_) {}
+        }
+        await widget.auth.subscribeLiveRoomComments(
+          onComment: _handleLiveComment,
+          onBan: _handleCommentBan,
+        );
+      } else {
+        await widget.auth.unsubscribeLiveRoomComments();
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -235,75 +251,54 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     if (mounted) setState(() => _rtcListening = false);
   }
 
-  Future<void> _sendComment() async {
-    final text = _comment.text.trim();
-    if (text.isEmpty || _sendingComment) return;
-    final localId = 'local-${DateTime.now().microsecondsSinceEpoch}';
-    final optimistic = <String, dynamic>{
-      'id': localId,
-      'local_id': localId,
-      'body': text,
-      'display_name': 'أنت',
-      'created_at': DateTime.now().toIso8601String(),
-      'pending': true,
-    };
+  void _handleLiveComment(Map<String, dynamic> comment) {
+    if (!mounted || _room['status'] != 'live') return;
+    final id = comment['id']?.toString();
+    if (id == null || _comments.any((item) => item['id']?.toString() == id)) return;
     setState(() {
-      _sendingComment = true;
-      _comments = [..._comments, optimistic];
+      _comments = [..._comments, comment];
+      if (_comments.length > 100) _comments = _comments.sublist(_comments.length - 100);
     });
-    _comment.clear();
-    try {
-      final response = await widget.auth.postLiveComment(text);
-      final saved = response['comment'] is Map
-          ? Map<String, dynamic>.from(response['comment'] as Map)
-          : <String, dynamic>{};
-      if (!mounted) return;
-      setState(() {
-        final index = _comments.indexWhere((item) => item['local_id'] == localId);
-        if (index >= 0) {
-          _comments[index] = {
-            ..._comments[index],
-            ...saved,
-            'display_name': 'أنت',
-            'pending': false,
-          };
-        }
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _comments.removeWhere((item) => item['local_id'] == localId));
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تعذر إرسال التعليق: ${e.toString().replaceFirst('Exception: ', '')}')),
-      );
-    } finally {
-      if (mounted) setState(() => _sendingComment = false);
+  }
+
+  void _handleCommentBan(String userId, bool banned) {
+    if (!mounted) return;
+    if (userId == _myUserId) {
+      setState(() => _commentBanned = banned);
+      if (banned) {
+        _comment.clear();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم منعك من التعليق في هذه الغرفة. يمكنك متابعة الاستماع.')),
+        );
+      }
+    }
+    if (banned) {
+      setState(() => _comments.removeWhere((item) => item['user_id']?.toString() == userId));
     }
   }
 
-  Future<void> _syncCommentsQuietly() async {
-    if (!mounted || _loading) return;
+  Future<void> _sendComment() async {
+    final text = _comment.text.trim();
+    if (text.isEmpty || _sendingComment || _commentBanned) return;
+    setState(() => _sendingComment = true);
+    _comment.clear();
     try {
-      final data = await widget.auth.getLiveRoom();
-      if (!mounted) return;
-      final room = data['room'] is Map
-          ? Map<String, dynamic>.from(data['room'] as Map)
-          : <String, dynamic>{};
-      if (room['status'] != 'live') {
-        setState(() { _room = room; _comments = []; _gifts = []; _reactions = []; });
-        return;
+      final response = await widget.auth.postLiveComment(text);
+      final comment = response['comment'];
+      if (mounted && comment is Map) {
+        _handleLiveComment(Map<String, dynamic>.from(comment));
       }
-      final serverComments = _rows(data['comments']);
-      final pending = _comments.where((item) => item['pending'] == true).toList();
-      final serverBodies = serverComments.map((item) => item['body']?.toString()).whereType<String>().toSet();
-      final optimistic = pending.where((item) => !serverBodies.contains(item['body']?.toString()));
-      setState(() {
-        _room = room;
-        _comments = [...serverComments, ...optimistic];
-        _gifts = _rows(data['gifts']);
-        _reactions = _rows(data['reactions']);
-      });
-    } catch (_) {
-      // Background synchronization must not interrupt room interaction.
+    } catch (e) {
+      if (!mounted) return;
+      final message = e.toString().replaceFirst('Exception: ', '');
+      if (message.contains('comments_banned') || message.contains('403')) {
+        setState(() => _commentBanned = true);
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعذر إرسال التعليق: $message')),
+      );
+    } finally {
+      if (mounted) setState(() => _sendingComment = false);
     }
   }
 
@@ -482,6 +477,32 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       const SizedBox(height: 6),
                       Text(_room['description']?.toString() ?? 'الغرفة الرسمية لمنصة هلا وين',
                         style: const TextStyle(color: Colors.white70, height: 1.45)),
+                      if (live && _room['question_enabled'] == true) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF3B2B66),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: const Color(0xFFFFB547).withValues(alpha: .7)),
+                          ),
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            const Icon(Icons.quiz_rounded, color: Color(0xFFFFB547), size: 25),
+                            const SizedBox(width: 10),
+                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              const Text('فقرة الأسئلة', style: TextStyle(color: Color(0xFFFFD18A), fontWeight: FontWeight.w900)),
+                              const SizedBox(height: 5),
+                              Text(_room['question_text']?.toString() ?? 'فقرة الأسئلة المباشرة',
+                                style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.4)),
+                            ])),
+                          ]),
+                        ),
+                      ],
+                      if (_commentBanned && live) ...[
+                        const SizedBox(height: 10),
+                        const Text('تم إيقاف التعليق لحسابك في هذه الغرفة. ما زال بإمكانك الاستماع.',
+                          style: TextStyle(color: Color(0xFFFF8A8A), fontWeight: FontWeight.w700)),
+                      ],
                       const SizedBox(height: 10),
                       SizedBox(
                         height: 150,
@@ -856,7 +877,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 Offstage(offstage: true, child: SizedBox(width: 1, height: 1, child: RTCVideoView(_renderer))),
               ],
             ),
-      bottomNavigationBar: live && allowComments && !_loading
+      bottomNavigationBar: live && allowComments && !_commentBanned && !_loading
           ? SafeArea(
               child: Container(
                 padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
