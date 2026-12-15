@@ -302,14 +302,21 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
         if ((row['prizeType'] ?? row['prize_type']) == 'PHYSICAL') 'inventoryId': row['inventoryId'] ?? row['inventory_id'],
         if (row['image_url'] != null) 'imageUrl': row['image_url'],
       }).toList();
-      final response = await widget.auth.createWheelVersion(segments: segments, notes: _wheelVersionNotes.text);
+      final response = await widget.auth.createWheelVersion(
+        segments: segments,
+        notes: _wheelVersionNotes.text,
+        publish: true,
+        enabled: true,
+        tokenCost: int.tryParse(_wheelCost.text) ?? 0,
+        dailyFreeSpins: int.tryParse(_dailySpins.text) ?? 0,
+      );
       final version = response['version'];
       final versionId = version is Map ? version['id']?.toString() : null;
       final savedSegments = _wheelSegments.map((row) => Map<String, dynamic>.from(row)).toList();
       await _refresh();
       if (mounted) {
         setState(() { _versionId = versionId; _wheelSegments = savedSegments; });
-        _message('تم إنشاء إصدار جديد لخانات العجلة. احفظ الإعدادات لتفعيله.');
+        _message('تم حفظ الخانات ونشر الإصدار الجديد وتفعيل العجلة للمستخدمين.');
       }
     } catch (e) { if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', '')); }
     finally { if (mounted) setState(() => _busy = false); }
@@ -622,7 +629,7 @@ class _AdminEconomyScreenState extends State<AdminEconomyScreen> with SingleTick
          );
        }),
        TextField(controller: _wheelVersionNotes, decoration: const InputDecoration(labelText: 'ملاحظات إصدار الاحتمالات')),
-       OutlinedButton.icon(onPressed: _busy ? null : _createWheelVersion, icon: const Icon(Icons.rule_folder_outlined), label: const Text('إنشاء إصدار احتمالات جديد')),
+       OutlinedButton.icon(onPressed: _busy ? null : _createWheelVersion, icon: const Icon(Icons.rule_folder_outlined), label: const Text('حفظ ونشر الخانات للمستخدمين')),
        FilledButton(onPressed: _busy ? null : _saveWheel, child: const Text('حفظ إعدادات العجلة')),
     ]))),
     Text('مطالبات الجوائز • ${_claims.length}', style: Theme.of(context).textTheme.titleMedium),
