@@ -16,7 +16,7 @@ async function broadcastLiveRoomEvent(
   const projectUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!projectUrl || !serviceKey) throw new Error('realtime_broadcast_not_configured');
-  const response = await fetch(`${projectUrl.replace(/\\/$/, '')}/realtime/v1/api/broadcast`, {
+  const response = await fetch(`${projectUrl}/realtime/v1/api/broadcast`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -2088,7 +2088,8 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     const questionText = typeof body?.questionText === 'string' ? body.questionText.trim() : '';
     if (!title || title.length > 120 || (description && description.length > 1000) ||
         !['closed','scheduled','live'].includes(status) || typeof adminOnlyPublish !== 'boolean' ||
-        (questionText.length > 300 || (questionEnabled && !questionText) ||\n        (streamUrl !== null && (typeof streamUrl !== 'string' || streamUrl.length > 2048 ||
+        (questionText.length > 300 || (questionEnabled && !questionText) ||
+        (streamUrl !== null && (typeof streamUrl !== 'string' || streamUrl.length > 2048 ||
           !/^https:\/\//i.test(streamUrl) || !URL.canParse(streamUrl)))) {
       return c.json({ error: 'validation_error' }, 400);
     }
@@ -2104,7 +2105,8 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
       }
       const result = await client.query(
         `UPDATE public.live_rooms SET title=$1,description=$2,status=$3,
-          admin_only_publish=$4,allow_comments=$5,allow_reactions=$6,allow_gifts=$7,stream_url=$8,\n          question_enabled=$9,question_text=$10,
+          admin_only_publish=$4,allow_comments=$5,allow_reactions=$6,allow_gifts=$7,stream_url=$8,
+          question_enabled=$9,question_text=$10,
           started_at=CASE WHEN $3='live' AND status<>'live' THEN now() WHEN $3<>'live' THEN started_at ELSE started_at END,
           ended_at=CASE WHEN status='live' AND $3<>'live' THEN now() WHEN $3='live' THEN NULL ELSE ended_at END,
           updated_at=now()
