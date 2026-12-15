@@ -3036,6 +3036,62 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     return c.json({users:result.rows});
   });
 
+  routes.post('/api/v1/admin/users/:id/reset-password', async (c) => {
+    if (!pool) return c.json({ error: 'service_not_configured' }, 503);
+    const actor = await adminId(c, jwks, issuer);
+    if (!actor) return c.json({ error: 'unauthorized' }, 401);
+    const owner = await pool.query(
+      `SELECT 1 FROM public.admin_user_roles ur
+       JOIN public.admin_roles r ON r.id=ur.role_id
+       WHERE ur.user_id=$1::uuid AND r.code='super_admin' LIMIT 1`,
+      [actor],
+    );
+    if (!owner.rowCount) return c.json({ error: 'forbidden' }, 403);
+    const userId = c.req.param('id');
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) return c.json({ error: 'validation_error' }, 400);
+    const body = await c.req.json().catch(() => null) as { password?: unknown; reason?: unknown } | null;
+    const password = body?.password;
+    const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+    if (typeof password !== 'string' || password.length < 10 || password.length > 128 ||
+        reason.length < 3 || reason.length > 500) {
+      return c.json({ error: 'validation_error', message: 'كلمة المرور يجب ألا تقل عن 10 أحرف، وسبب التغيير مطلوب.' }, 400);
+    }
+    const credentials = await makePassword(password);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const target = await client.query(
+        'SELECT id FROM public.app_users WHERE id=$1::uuid FOR UPDATE',
+        [userId],
+      );
+      if (!target.rowCount) {
+        await client.query('ROLLBACK');
+        return c.json({ error: 'user_not_found' }, 404);
+      }
+      await client.query(
+        'UPDATE public.app_users SET password_salt=$2,password_hash=$3,updated_at=now() WHERE id=$1::uuid',
+        [userId, credentials.salt, credentials.hash],
+      );
+      const revoked = await client.query(
+        'UPDATE public.app_user_sessions SET revoked_at=now() WHERE user_id=$1::uuid AND revoked_at IS NULL RETURNING id',
+        [userId],
+      );
+      await client.query(
+        `INSERT INTO public.audit_logs(actor_user_id,action_code,target_type,target_id,metadata)
+         VALUES($1::uuid,'users.password_reset','app_user',$2,$3::jsonb)`,
+        [actor, userId, JSON.stringify({ reason, revokedSessions: revoked.rowCount ?? 0 })],
+      );
+      await client.query('COMMIT');
+      return c.json({ success: true, revokedSessions: revoked.rowCount ?? 0 });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      console.error('Admin password reset failed', error);
+      return c.json({ error: 'password_reset_failed' }, 500);
+    } finally {
+      client.release();
+    }
+  });
+
   routes.post('/api/v1/admin/users/:id/status', async (c) => {
     if (!pool) return c.json({ error: 'service_not_configured' }, 503);
     const actor=await adminId(c,jwks,issuer);
