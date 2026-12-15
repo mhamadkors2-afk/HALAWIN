@@ -535,11 +535,19 @@ class AdminAuthService {
   Future<Map<String, dynamic>> createWheelVersion({
     required List<Map<String, dynamic>> segments,
     String? notes,
+    bool publish = false,
+    bool enabled = true,
+    int tokenCost = 0,
+    int dailyFreeSpins = 0,
   }) async {
     await initialize();
     final response = await _api.post('/api/v1/admin/wheel/versions', data: {
       'segments': segments,
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      'publish': publish,
+      if (publish) 'enabled': enabled,
+      if (publish) 'tokenCost': tokenCost,
+      if (publish) 'dailyFreeSpins': dailyFreeSpins,
     }, options: _authOptions);
     return Map<String, dynamic>.from(response.data as Map);
   }
