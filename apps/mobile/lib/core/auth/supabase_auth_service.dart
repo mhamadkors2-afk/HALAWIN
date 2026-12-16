@@ -310,6 +310,8 @@ class SupabaseAuthService {
   Future<void> subscribeLiveRoomComments({
     required void Function(Map<String, dynamic>) onComment,
     required void Function(String userId, bool banned) onBan,
+    void Function(Map<String, dynamic>)? onGift,
+    void Function(Map<String, dynamic>)? onReaction,
   }) async {
     await unsubscribeLiveRoomComments();
     final channel = _realtime.channel(
@@ -319,6 +321,14 @@ class SupabaseAuthService {
     channel.onBroadcast(event: 'comment', callback: (payload) {
       final raw = payload['payload'];
       if (raw is Map) onComment(Map<String, dynamic>.from(raw));
+    });
+    channel.onBroadcast(event: 'gift', callback: (payload) {
+      final raw = payload['payload'];
+      if (raw is Map) onGift?.call(Map<String, dynamic>.from(raw));
+    });
+    channel.onBroadcast(event: 'reaction', callback: (payload) {
+      final raw = payload['payload'];
+      if (raw is Map) onReaction?.call(Map<String, dynamic>.from(raw));
     });
     channel.onBroadcast(event: 'comment_ban', callback: (payload) {
       final raw = payload['payload'];
