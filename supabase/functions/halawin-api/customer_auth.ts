@@ -2199,38 +2199,8 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if (!room.rows[0] || room.rows[0].status !== 'live' || !room.rows[0].started_at) {
       return c.json({ roomLive: false, comments: [], gifts: [], reactions: [] });
     }
-    const roomId = room.rows[0].id;
-    const startedAt = room.rows[0].started_at;
-    const afterRaw = c.req.query('after');
-    if (afterRaw !== undefined && !Number.isFinite(Date.parse(afterRaw))) {
-      return c.json({ error: 'validation_error' }, 400);
-    }
-    const since = afterRaw
-      ? new Date(Math.max(Date.parse(afterRaw), Date.parse(String(startedAt)))).toISOString()
-      : startedAt;
     const cursorResult = await pool.query('SELECT clock_timestamp() AS cursor');
-    const nextCursor = cursorResult.rows[0].cursor;
-    const [gifts,reactions] = await Promise.all([
-      pool.query(
-        `SELECT g.id,g.quantity,g.total_tokens::text,g.created_at,p.display_name,
-                cat.title AS gift_title,cat.icon_key
-         FROM public.live_room_gifts g
-         JOIN public.gift_catalog cat ON cat.id=g.gift_id
-         LEFT JOIN public.user_profiles p ON p.user_id=g.sender_user_id
-         WHERE g.room_id=$1::uuid AND g.created_at >= $2::timestamptz
-         ORDER BY g.created_at DESC LIMIT 1000`,
-        [roomId,since],
-      ),
-      pool.query(
-        `SELECT r.id,r.user_id,r.reaction_code,r.created_at,p.display_name,p.public_id
-         FROM public.live_room_reactions r
-         LEFT JOIN public.user_profiles p ON p.user_id=r.user_id
-         WHERE r.room_id=$1::uuid AND r.created_at >= $2::timestamptz
-         ORDER BY r.created_at DESC LIMIT 5000`,
-        [roomId,since],
-      ),
-    ]);
-    return c.json({roomLive:true,comments:[],gifts:gifts.rows,reactions:reactions.rows,nextCursor});
+    return c.json({roomLive:true,comments:[],gifts:[],reactions:[],nextCursor:cursorResult.rows[0].cursor});
   });
 
   routes.get('/api/v1/admin/live-room/bans', async (c) => {
@@ -2858,27 +2828,8 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
        FROM public.live_rooms WHERE code='main' LIMIT 1`,
     );
     if(!room.rows[0])return c.json({error:'room_not_found'},404);
-    const gifts = room.rows[0].status === 'live'
-      ? await pool.query(
-          `SELECT g.id,g.quantity,g.total_tokens::text,g.created_at,p.display_name,cat.title AS gift_title,cat.icon_key
-           FROM public.live_room_gifts g
-           JOIN public.gift_catalog cat ON cat.id=g.gift_id
-           LEFT JOIN public.user_profiles p ON p.user_id=g.sender_user_id
-           WHERE g.room_id=$1::uuid AND g.created_at >= $2::timestamptz
-           ORDER BY g.created_at DESC LIMIT 30`,
-          [room.rows[0].id,room.rows[0].started_at],
-        )
-      : { rows: [] };
-    const reactions = room.rows[0].status === 'live'
-      ? await pool.query(
-          `SELECT r.id,r.reaction_code,r.created_at,p.display_name,p.public_id
-           FROM public.live_room_reactions r
-           LEFT JOIN public.user_profiles p ON p.user_id=r.user_id
-           WHERE r.room_id=$1::uuid AND r.created_at >= $2::timestamptz
-           ORDER BY r.created_at DESC LIMIT 40`,
-          [room.rows[0].id,room.rows[0].started_at],
-        )
-      : { rows: [] };
+    const gifts = { rows: [] };
+    const reactions = { rows: [] };
     const catalog = await pool.query(
       'SELECT code,title,icon_key,token_cost::text FROM public.gift_catalog WHERE is_active=true ORDER BY sort_order,title',
     );
@@ -2959,11 +2910,21 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
     if(!['like','heart','laugh','clap','wow','cry','happy','angry'].includes(code))return c.json({error:'validation_error'},400);
     const room=await pool.query("SELECT id,status,allow_reactions FROM public.live_rooms WHERE code='main'");
     if(!room.rows[0]||room.rows[0].status!=='live'||room.rows[0].allow_reactions!==true)return c.json({error:'reactions_unavailable'},409);
-    await pool.query(
-      `INSERT INTO public.live_room_reactions(room_id,user_id,reaction_code)
-       VALUES($1::uuid,$2::uuid,$3)`,
-      [room.rows[0].id,userId,code],
-    );
+    const identity = await pool.query('SELECT display_name,public_id FROM public.user_profiles WHERE user_id=$1::uuid',[userId]);
+    const reaction = {
+      id: randomUUID(),
+      user_id: userId,
+      reaction_code: code,
+      created_at: new Date().toISOString(),
+      display_name: identity.rows[0]?.display_name ?? 'عضو',
+      public_id: identity.rows[0]?.public_id ?? null,
+    };
+    try {
+      await broadcastLiveRoomEvent(pool,'reaction',reaction);
+    } catch (error) {
+      console.error('Live room reaction broadcast failed',error);
+      return c.json({error:'reaction_delivery_failed'},503);
+    }
     return c.json({success:true,reactionCode:code});
   });
 
@@ -4049,7 +4010,7 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
       if(!room.rows[0]||room.rows[0].status!=='live'||room.rows[0].allow_gifts!==true){
         await client.query('ROLLBACK');return c.json({error:'gifts_unavailable'},409);
       }
-      const gift=await client.query('SELECT id,title,token_cost FROM public.gift_catalog WHERE code=$1 AND is_active=true',[code]);
+      const gift=await client.query('SELECT id,title,icon_key,token_cost FROM public.gift_catalog WHERE code=$1 AND is_active=true',[code]);
       if(!gift.rows[0]){await client.query('ROLLBACK');return c.json({error:'gift_unavailable'},404);}
       const total=BigInt(String(gift.rows[0].token_cost))*BigInt(quantity);
       await client.query(
@@ -4086,6 +4047,21 @@ export function createCustomerRoutes(pool: Pool | null, jwks: JWTVerifyGetKey | 
         [room.rows[0].id,userId,gift.rows[0].id,quantity,total.toString(),tx.rows[0].id,idempotencyKey],
       );
       await client.query('COMMIT');
+      try {
+        const sender = await pool.query('SELECT display_name FROM public.user_profiles WHERE user_id=$1::uuid',[userId]);
+        await broadcastLiveRoomEvent(pool,'gift',{
+          id: result.rows[0].id,
+          user_id: userId,
+          quantity: result.rows[0].quantity,
+          total_tokens: result.rows[0].total_tokens,
+          created_at: result.rows[0].created_at,
+          display_name: sender.rows[0]?.display_name ?? 'عضو',
+          gift_title: gift.rows[0].title,
+          icon_key: gift.rows[0].icon_key,
+        });
+      } catch (broadcastError) {
+        console.error('Live room gift broadcast failed',broadcastError);
+      }
       return c.json({success:true,gift:result.rows[0],giftTitle:gift.rows[0].title},201);
     }catch(error){
       await client.query('ROLLBACK').catch(()=>undefined);
