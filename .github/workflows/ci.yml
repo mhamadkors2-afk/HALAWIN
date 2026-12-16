@@ -116,6 +116,36 @@ jobs:
               raise SystemExit("Could not set Android minSdk to API 24")
           print("Both Android variants target minimum API 24 (Android 7.0).")
           PY
+      - name: Extract HALAWIN live-room visual assets
+        working-directory: .
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          archive = Path("HALAWIN_Live_Assets.zip")
+          if not archive.is_file():
+              raise SystemExit("HALAWIN_Live_Assets.zip is missing from the repository root")
+          mapping = {
+              "UI/comment_input.png": "apps/mobile/assets/live_room/ui/comment_input.png",
+              "UI/send_button.png": "apps/mobile/assets/live_room/ui/send_button.png",
+              "Frames/frame_gold.png": "apps/mobile/assets/live_room/frames/frame_gold.png",
+              "Frames/frame_crystal.png": "apps/mobile/assets/live_room/frames/frame_crystal.png",
+              "Frames/frame_neon.png": "apps/mobile/assets/live_room/frames/frame_neon.png",
+              "Comments/comment_gold.png": "apps/mobile/assets/live_room/comments/comment_gold.png",
+              "Comments/comment_crystal.png": "apps/mobile/assets/live_room/comments/comment_crystal.png",
+              "Comments/comment_neon.png": "apps/mobile/assets/live_room/comments/comment_neon.png",
+          }
+          with ZipFile(archive) as z:
+              names = z.namelist()
+              for suffix, destination in mapping.items():
+                  matches = [name for name in names if name.replace("\\\\", "/").endswith(suffix)]
+                  if len(matches) != 1:
+                      raise SystemExit(f"Expected exactly one {suffix} in ZIP; found {len(matches)}")
+                  target = Path(destination)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(z.read(matches[0]))
+                  print(f"Extracted {matches[0]} -> {target}")
+          PY
       - name: Resolve packages and analyze
         working-directory: apps/mobile
         run: |
