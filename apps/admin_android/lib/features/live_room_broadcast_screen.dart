@@ -230,15 +230,20 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   ) async {
     final gathered = Completer<void>();
     peer.onIceGatheringState = (state) {
+      unawaited(_markBroadcastStage('تغيّرت حالة تجميع ICE: $state'));
       if (state == RTCIceGatheringState.RTCIceGatheringStateComplete && !gathered.isCompleted) {
         gathered.complete();
       }
     };
+    await _markBroadcastStage('بدء تثبيت الوصف المحلي عبر WebRTC');
     await peer.setLocalDescription(description);
+    await _markBroadcastStage('نجح تثبيت الوصف المحلي؛ حالة ICE: ${peer.iceGatheringState}');
     if (peer.iceGatheringState != RTCIceGatheringState.RTCIceGatheringStateComplete) {
+      await _markBroadcastStage('انتظار اكتمال تجميع ICE بمهلة 12 ثانية');
       await gathered.future.timeout(const Duration(seconds: 12),
         onTimeout: () => throw Exception('انتهت مهلة تجهيز اتصال الصوت. تحقق من اتصال الإنترنت.'));
     }
+    await _markBroadcastStage('اكتمل تجميع ICE؛ قراءة الوصف المحلي');
     return await peer.getLocalDescription() ?? description;
   }
 
