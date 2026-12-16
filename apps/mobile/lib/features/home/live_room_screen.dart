@@ -91,11 +91,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         _room = room;
         _comments = <Map<String, dynamic>>[];
         _commentBanned = data['commentBanned'] == true;
-        _gifts = room['status'] == 'live' ? _rows(data['gifts']) : <Map<String, dynamic>>[];
-        _reactions = room['status'] == 'live' ? _rows(data['reactions']) : <Map<String, dynamic>>[];
-        _seenReactionIds
-          ..clear()
-          ..addAll(_reactions.map((reaction) => reaction['id']?.toString() ?? '').where((id) => id.isNotEmpty));
+        _gifts = <Map<String, dynamic>>[];
+        _reactions = <Map<String, dynamic>>[];
+        _seenReactionIds.clear();
         _catalog = _rows(data['catalog']);
       });
       _maybeAutoStartSfu(room);
@@ -110,6 +108,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         await widget.auth.subscribeLiveRoomComments(
           onComment: _handleLiveComment,
           onBan: _handleCommentBan,
+          onGift: _handleLiveGift,
+          onReaction: _handleLiveReaction,
         );
       } else {
         await widget.auth.unsubscribeLiveRoomComments();
@@ -395,6 +395,25 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     });
   }
 
+  void _handleLiveGift(Map<String, dynamic> gift) {
+    if (!mounted || _room['status'] != 'live') return;
+    final id = gift['id']?.toString() ?? '';
+    if (id.isEmpty || _gifts.any((item) => item['id']?.toString() == id)) return;
+    setState(() {
+      _gifts = [gift, ..._gifts].take(30).toList();
+    });
+  }
+
+  void _handleLiveReaction(Map<String, dynamic> reaction) {
+    if (!mounted || _room['status'] != 'live') return;
+    final id = reaction['id']?.toString() ?? '';
+    if (id.isEmpty || !_seenReactionIds.add(id)) return;
+    setState(() => _reactions = [reaction, ..._reactions].take(80).toList());
+    if (reaction['reaction_code'] == 'heart' && reaction['user_id']?.toString() != _myUserId) {
+      _showFloatingHeart();
+    }
+  }
+
   void _handleCommentBan(String userId, bool banned) {
     if (!mounted) return;
     if (userId == _myUserId) {
@@ -472,27 +491,17 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
           : <String, dynamic>{};
       final wasLive = _room['status'] == 'live';
       final isLive = room['status'] == 'live';
-      final incomingReactions = isLive ? _rows(data['reactions']) : <Map<String, dynamic>>[];
-      final freshHearts = <Map<String, dynamic>>[];
-      for (final reaction in incomingReactions) {
-        final id = reaction['id']?.toString() ?? '';
-        if (id.isEmpty || !_seenReactionIds.add(id)) continue;
-        if (reaction['reaction_code'] == 'heart' &&
-            reaction['user_id']?.toString() != _myUserId) {
-          freshHearts.add(reaction);
-        }
-      }
       setState(() {
         _room = room;
         _commentBanned = data['commentBanned'] == true;
-        _gifts = isLive ? _rows(data['gifts']) : <Map<String, dynamic>>[];
-        _reactions = incomingReactions;
-        if (!isLive) _comments = [];
+        if (!isLive) {
+          _comments = [];
+          _gifts = [];
+          _reactions = [];
+          _seenReactionIds.clear();
+        }
       });
       _maybeAutoStartSfu(room);
-      for (final _ in freshHearts.take(8)) {
-        if (mounted) _showFloatingHeart();
-      }
       if (isLive && !wasLive) {
         if (_myUserId == null) {
           try {
