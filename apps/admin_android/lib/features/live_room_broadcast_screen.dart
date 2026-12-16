@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../core/admin_auth_service.dart';
 
 class LiveRoomBroadcastScreen extends StatefulWidget {
@@ -30,6 +31,33 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
   bool _questionEnabled = false;
   bool _savingQuestion = false;
   bool _roomSettingsLoading = true;
+  static const _diagnosticKey = 'halawin_admin_broadcast_last_stage';
+  final FlutterSecureStorage _diagnosticStorage = const FlutterSecureStorage();
+  String? _lastDiagnostic;
+
+  Future<void> _markBroadcastStage(String stage) async {
+    final value = '${DateTime.now().toIso8601String()}|$stage';
+    try {
+      await _diagnosticStorage.write(key: _diagnosticKey, value: value);
+      if (mounted) setState(() => _lastDiagnostic = value);
+    } catch (_) {
+      // Diagnostics must never prevent the broadcast flow from continuing.
+    }
+  }
+
+  Future<void> _loadBroadcastDiagnostic() async {
+    try {
+      final value = await _diagnosticStorage.read(key: _diagnosticKey);
+      if (mounted && value != null) setState(() => _lastDiagnostic = value);
+    } catch (_) {}
+  }
+
+  Future<void> _clearBroadcastDiagnostic() async {
+    try {
+      await _diagnosticStorage.delete(key: _diagnosticKey);
+    } catch (_) {}
+    if (mounted) setState(() => _lastDiagnostic = null);
+  }
 
   List<Map<String, dynamic>> _rows(dynamic value) => value is List
       ? value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
@@ -40,6 +68,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     super.initState();
     _loadRoomSettings();
     _loadBannedUsers();
+    _loadBroadcastDiagnostic();
   }
 
   @override
@@ -232,11 +261,13 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     setState(() { _starting = true; _error = null; });
     RTCPeerConnection? peer;
     try {
+      await _markBroadcastStage('بدأ طلب البث؛ التحقق من إعدادات الغرفة');
       final roomData = await widget.auth.getLiveRoom();
       final room = roomData['room'];
       if (room is! Map || room['status'] != 'live' || room['admin_only_publish'] != true) {
         throw Exception('افتح الغرفة واجعل حالتها مباشرة مع تفعيل النشر للإدارة أولاً.');
       }
+      await _markBroadcastStage('طلب إذن الميكروفون وتهيئة الصوت');
       _microphone = await navigator.mediaDevices.getUserMedia({
         'audio': {
           'echoCancellation': true,
@@ -246,9 +277,11 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
         },
         'video': false,
       });
+      await _markBroadcastStage('تم فتح الميكروفون؛ فحص المسار الصوتي');
       final tracks = _microphone?.getAudioTracks() ?? [];
       if (tracks.isEmpty) throw Exception('لم يتم الحصول على مسار صوتي من الميكروفون.');
 
+      await _markBroadcastStage('جلب إعدادات ICE وTURN');
       final iceConfig = await widget.auth.getLiveRoomAudioIceServers();
       final iceServers = iceConfig['iceServers'] is List
           ? (iceConfig['iceServers'] as List)
@@ -256,11 +289,13 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
               .map((item) => Map<String, dynamic>.from(item))
               .toList()
           : <Map<String, dynamic>>[{'urls': 'stun:stun.cloudflare.com:3478'}];
+      await _markBroadcastStage('إنشاء اتصال WebRTC مع خادم البث');
       peer = await createPeerConnection({
         'iceServers': iceServers,
         'sdpSemantics': 'unified-plan',
       });
       _sfuPublisher = peer;
+      await _markBroadcastStage('إضافة مسار الميكروفون إلى اتصال WebRTC');
       await peer.addTransceiver(
         track: tracks.first,
         init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendOnly),
@@ -277,6 +312,7 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       } catch (_) {
         // Device-specific WebRTC implementations may not expose bitrate controls.
       }
+      await _markBroadcastStage('إنشاء عرض SDP وتجهيز ICE');
       final offer = await peer.createOffer();
       final local = await _setLocalDescriptionAndWait(peer, offer);
       final mid = _audioMidFromSdp(local.sdp);
@@ -284,22 +320,26 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
         throw Exception('تعذر تحديد مسار الميكروفون لإرساله إلى خادم البث.');
       }
 
+      await _markBroadcastStage('إرسال جلسة النشر إلى Cloudflare SFU');
       final published = await widget.auth.publishLiveRoomAudio(sdp: local.sdp!, mid: mid);
       final answer = published['sessionDescription'];
       if (answer is! Map || answer['type'] != 'answer' || answer['sdp'] is! String) {
         throw Exception('لم يرجع خادم البث وصف اتصال صالحاً.');
       }
+      await _markBroadcastStage('استلام إجابة SFU وتثبيت الاتصال');
       await peer.setRemoteDescription(RTCSessionDescription(
         answer['sdp'].toString(),
         answer['type'].toString(),
       ));
+      await _markBroadcastStage('انتظار اكتمال اتصال البث');
       await _waitForSfuConnection(peer);
       if (!mounted) {
         await widget.auth.stopLiveRoomAudio().catchError((_) {});
         return;
       }
 
-      _activityCursor = null;
+      await _markBroadcastStage('اتصل البث؛ بدء استقبال التعليقات والهدايا');
+      _activityCursor = DateTime.now().toUtc().toIso8601String();
       setState(() {
         _broadcasting = true;
         _liveComments = [];
@@ -313,7 +353,9 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       await _refreshLiveActivity();
       if (!_broadcasting || !mounted) return;
       _activityTimer = Timer.periodic(const Duration(seconds: 2), (_) => _refreshLiveActivity());
+      await _markBroadcastStage('البث يعمل بنجاح');
     } catch (e) {
+      await _markBroadcastStage('توقف أثناء بدء البث: ${e.runtimeType} - $e');
       await widget.auth.stopLiveRoomAudio().catchError((_) {});
       final failedPeer = _sfuPublisher ?? peer;
       _sfuPublisher = null;
@@ -517,6 +559,26 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_lastDiagnostic != null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF20243A),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: teal.withValues(alpha: .45)),
+              ),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.bug_report_rounded, color: teal),
+                const SizedBox(width: 9),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('آخر مرحلة تشخيص محفوظة', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text(_lastDiagnostic!, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                ])),
+                IconButton(onPressed: _clearBroadcastDiagnostic, tooltip: 'مسح التشخيص', icon: const Icon(Icons.delete_outline, color: Colors.white70)),
+              ]),
+            ),
           Container(
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
