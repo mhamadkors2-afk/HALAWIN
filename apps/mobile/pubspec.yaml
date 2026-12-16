@@ -24,3 +24,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/live_room/ui/
+    - assets/live_room/frames/
+    - assets/live_room/comments/
