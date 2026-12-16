@@ -12,7 +12,7 @@ dependencies:
   dio: ^5.8.0
   flutter_secure_storage: ^9.2.4
   google_fonts: ^6.2.1
-  flutter_webrtc: ^0.12.12
+  flutter_webrtc: ^1.2.1
   file_picker: ^8.1.7
   supabase_flutter: ^2.8.4
 
