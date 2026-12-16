@@ -200,6 +200,20 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: halawin-admin-test-signing-v1
+      - name: Ensure stable Android signing keystore exists
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey
       - name: Generate Android platform files
         working-directory: apps/admin_android
         run: |
@@ -269,7 +283,7 @@ jobs:
       - name: Build split Admin APKs for each ARM architecture
         working-directory: apps/admin_android
         run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
-      - name: Verify ARM Admin release APK signatures
+      - name: Sign Admin APKs with V1 and V2 schemes and verify
         working-directory: apps/admin_android
         run: |
           set -euo pipefail
@@ -277,7 +291,18 @@ jobs:
           test -n "$APKSIGNER"
           for APK in build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk build/app/outputs/flutter-apk/app-arm64-v8a-release.apk; do
             test -s "$APK"
+            SIGNED_APK="${APK%.apk}-signed.apk"
+            "$APKSIGNER" sign \
+              --ks "$HOME/.android/debug.keystore" \
+              --ks-key-alias androiddebugkey \
+              --ks-pass pass:android \
+              --key-pass pass:android \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --out "$SIGNED_APK" "$APK"
+            mv "$SIGNED_APK" "$APK"
             "$APKSIGNER" verify --verbose --print-certs "$APK"
+            "$APKSIGNER" verify --verbose --print-certs --min-sdk-version 24 "$APK"
           done
       - uses: actions/upload-artifact@v4
         with:
