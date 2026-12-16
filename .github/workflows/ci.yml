@@ -164,7 +164,10 @@ jobs:
           set -euo pipefail
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
           test -n "$APKSIGNER"
-          for APK in build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk build/app/outputs/flutter-apk/app-arm64-v8a-release.apk; do\n            test -s "$APK"\n            "$APKSIGNER" verify --verbose --print-certs "$APK"\n          done
+          for APK in build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk build/app/outputs/flutter-apk/app-arm64-v8a-release.apk; do
+            test -s "$APK"
+            "$APKSIGNER" verify --verbose --print-certs "$APK"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: halawin-android-debug
