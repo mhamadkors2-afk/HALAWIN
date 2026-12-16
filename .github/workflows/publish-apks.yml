@@ -1,0 +1,60 @@
+name: Publish HALAWIN APKs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-apks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download user app APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: halawin-android-universal
+          path: user
+          repository: ${{ github.repository }}
+          run-id: 49676756905
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download admin app APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: halawin-admin-android-universal
+          path: admin
+          repository: ${{ github.repository }}
+          run-id: 49676756905
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare APK release assets
+        run: |
+          test -s user/app-release.apk
+          test -s admin/app-release.apk
+          cp user/app-release.apk HALAWIN-User.apk
+          cp admin/app-release.apk HALAWIN-Admin.apk
+
+      - name: Publish public GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-build.49676756905
+          name: HALAWIN Android Apps – Initial Test Build
+          draft: false
+          prerelease: true
+          generate_release_notes: false
+          body: |
+            HALAWIN initial Android test build.
+
+            - HALAWIN-User.apk: user application
+            - HALAWIN-Admin.apk: administration application
+
+            These APKs are provided for testing. Audio SFU end-to-end operation and large-scale concurrency have not yet been verified.
+          files: |
+            HALAWIN-User.apk
+            HALAWIN-Admin.apk
