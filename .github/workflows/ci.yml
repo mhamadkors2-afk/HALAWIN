@@ -155,16 +155,16 @@ jobs:
       - name: Build debug APK
         working-directory: apps/mobile
         run: flutter build apk --debug
-      - name: Build one universal release APK
+      - name: Build split APKs for each ARM architecture
         working-directory: apps/mobile
-        run: flutter build apk --release --target-platform android-arm,android-arm64
-      - name: Verify universal release APK signature
+        run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+      - name: Verify ARM release APK signatures
         working-directory: apps/mobile
         run: |
           set -euo pipefail
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
           test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
+          for APK in build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk build/app/outputs/flutter-apk/app-arm64-v8a-release.apk; do\n            test -s "$APK"\n            "$APKSIGNER" verify --verbose --print-certs "$APK"\n          done
       - uses: actions/upload-artifact@v4
         with:
           name: halawin-android-debug
@@ -173,8 +173,8 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
-          name: halawin-android-universal
-          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+          name: halawin-android-split
+          path: apps/mobile/build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -263,10 +263,10 @@ jobs:
       - name: Build Admin debug APK for CI testing
         working-directory: apps/admin_android
         run: flutter build apk --debug
-      - name: Build one universal Admin release APK
+      - name: Build split Admin APKs for each ARM architecture
         working-directory: apps/admin_android
         run: flutter build apk --release --target-platform android-arm,android-arm64
-      - name: Verify universal Admin release APK signature
+      - name: Verify ARM Admin release APK signatures
         working-directory: apps/admin_android
         run: |
           set -euo pipefail
@@ -281,8 +281,8 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
-          name: halawin-admin-android-universal
-          path: apps/admin_android/build/app/outputs/flutter-apk/app-release.apk
+          name: halawin-admin-android-split
+          path: apps/admin_android/build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -299,17 +299,19 @@ jobs:
           path: user-release
       - uses: actions/download-artifact@v4
         with:
-          name: halawin-admin-android-universal
-          path: admin-release-universal
+          name: halawin-admin-android-split
+          path: admin-release-split
       - uses: actions/download-artifact@v4
         with:
-          name: halawin-android-universal
-          path: user-release-universal
+          name: halawin-android-split
+          path: user-release-split
       - name: Give each Android app a unique release filename
         run: |
           mv user-release/app-debug.apk user-release/HALAWIN-User-debug.apk
-          mv admin-release-universal/app-release.apk admin-release-universal/HALAWIN-Admin-universal.apk
-          mv user-release-universal/app-release.apk user-release-universal/HALAWIN-User-universal.apk
+          mv admin-release-split/app-arm64-v8a-release.apk admin-release-split/HALAWIN-Admin-arm64-v8a.apk
+          mv admin-release-split/app-armeabi-v7a-release.apk admin-release-split/HALAWIN-Admin-armeabi-v7a.apk
+          mv user-release-split/app-arm64-v8a-release.apk user-release-split/HALAWIN-User-arm64-v8a.apk
+          mv user-release-split/app-armeabi-v7a-release.apk user-release-split/HALAWIN-User-armeabi-v7a.apk
       - name: Align android-latest tag with the exact build commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -327,8 +329,10 @@ jobs:
           overwrite_files: true
           files: |
             user-release/HALAWIN-User-debug.apk
-            user-release-universal/HALAWIN-User-universal.apk
-            admin-release-universal/HALAWIN-Admin-universal.apk
+            user-release-split/HALAWIN-User-arm64-v8a.apk
+            user-release-split/HALAWIN-User-armeabi-v7a.apk
+            admin-release-split/HALAWIN-Admin-arm64-v8a.apk
+            admin-release-split/HALAWIN-Admin-armeabi-v7a.apk
       - name: Verify Supabase Edge API health
         run: |
           set -euo pipefail
