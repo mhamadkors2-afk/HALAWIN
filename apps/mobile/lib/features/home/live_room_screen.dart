@@ -397,8 +397,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   }
 
   void _handleLiveGift(Map<String, dynamic> gift) {
-    if (!mounted || _room['status'] != 'live') return;
-    final id = gift['id']?.toString() ?? '';
+    if (!mounted || _room['status'] != 'live') return;    final id = gift['id']?.toString() ?? '';
     if (id.isEmpty || _gifts.any((item) => item['id']?.toString() == id)) return;
     setState(() {
       _gifts = [gift, ..._gifts].take(30).toList();
@@ -797,8 +796,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 ),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
+                  Container(                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(color: theme.colorScheme.errorContainer, borderRadius: BorderRadius.circular(14)),
                     child: Text(_error!, style: TextStyle(color: theme.colorScheme.onErrorContainer)),
                   ),
@@ -843,6 +841,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       'neon' => 'assets/live_room/comments/comment_neon.png',
                       _ => null,
                     };
+                    final profileFrameKey = comment['profile_frame_key']?.toString() ?? 'none';
                     final profileAssetKey = profileFrameKey == 'none' ? frameKey : profileFrameKey;
                     final profileFrameAsset = switch (profileAssetKey) {
                       'gold' => 'assets/live_room/frames/frame_gold.png',
@@ -852,7 +851,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       'neon' => 'assets/live_room/frames/frame_neon.png',
                       _ => null,
                     };
-                    final profileFrameKey = comment['profile_frame_key']?.toString() ?? 'none';
                     final frameColor = switch (frameKey) {
                       'royal' => const Color(0xFFFFB547),
                       'crystal' => const Color(0xFF35F4E2),
@@ -1244,4 +1242,3 @@ class _WavePill extends StatelessWidget {
     );
   }
 }
-
