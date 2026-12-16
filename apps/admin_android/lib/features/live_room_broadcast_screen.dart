@@ -302,12 +302,37 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
 
       await _markBroadcastStage('جلب إعدادات ICE وTURN');
       final iceConfig = await widget.auth.getLiveRoomAudioIceServers();
-      final iceServers = iceConfig['iceServers'] is List
-          ? (iceConfig['iceServers'] as List)
-              .whereType<Map>()
-              .map((item) => Map<String, dynamic>.from(item))
-              .toList()
-          : <Map<String, dynamic>>[{'urls': 'stun:stun.cloudflare.com:3478'}];
+      // Normalize Cloudflare's ICE response into one URL per native server.
+      // This avoids passing mixed String/List URL shapes into Android WebRTC.
+      final iceServers = <Map<String, dynamic>>[];
+      final rawIceServers = iceConfig['iceServers'];
+      if (rawIceServers is List) {
+        for (final rawServer in rawIceServers.whereType<Map>()) {
+          final server = Map<String, dynamic>.from(rawServer);
+          final rawUrls = server['urls'] ?? server['url'];
+          final urls = rawUrls is String
+              ? <String>[rawUrls]
+              : rawUrls is List
+                  ? rawUrls.whereType<String>().toList()
+                  : <String>[];
+          for (final url in urls) {
+            if (!(url.startsWith('stun:') || url.startsWith('stuns:') ||
+                url.startsWith('turn:') || url.startsWith('turns:'))) {
+              continue;
+            }
+            final normalized = <String, dynamic>{'urls': url};
+            final username = server['username'];
+            final credential = server['credential'];
+            if (username is String && username.isNotEmpty) normalized['username'] = username;
+            if (credential is String && credential.isNotEmpty) normalized['credential'] = credential;
+            iceServers.add(normalized);
+          }
+        }
+      }
+      if (iceServers.isEmpty) {
+        iceServers.add({'urls': 'stun:stun.cloudflare.com:3478'});
+      }
+      await _markBroadcastStage('تم تجهيز ${iceServers.length} خادم ICE بصيغة Android المتوافقة');
       await _markBroadcastStage('إنشاء اتصال WebRTC مع خادم البث');
       peer = await createPeerConnection({
         'iceServers': iceServers,
