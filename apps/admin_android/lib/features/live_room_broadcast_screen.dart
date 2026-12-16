@@ -170,6 +170,20 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
     });
   }
 
+  void _handleLiveGift(Map<String, dynamic> gift) {
+    if (!mounted || !_broadcasting) return;
+    final id = gift['id']?.toString() ?? '';
+    if (id.isEmpty || _liveGifts.any((item) => item['id']?.toString() == id)) return;
+    setState(() => _liveGifts = [gift, ..._liveGifts].take(100).toList());
+  }
+
+  void _handleLiveReaction(Map<String, dynamic> reaction) {
+    if (!mounted || !_broadcasting) return;
+    final id = reaction['id']?.toString() ?? '';
+    if (id.isEmpty || _liveReactions.any((item) => item['id']?.toString() == id)) return;
+    setState(() => _liveReactions = [reaction, ..._liveReactions].take(200).toList());
+  }
+
   void _handleCommentBan(String userId, bool banned) {
     if (!mounted) return;
     if (banned) setState(() => _liveComments.removeWhere((row) => row['user_id']?.toString() == userId));
@@ -349,6 +363,8 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       await widget.auth.subscribeLiveRoomComments(
         onComment: _handleLiveComment,
         onBan: _handleCommentBan,
+        onGift: _handleLiveGift,
+        onReaction: _handleLiveReaction,
       );
       await _refreshLiveActivity();
       if (!_broadcasting || !mounted) return;
