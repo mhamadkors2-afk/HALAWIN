@@ -326,9 +326,11 @@ class _LiveRoomBroadcastScreenState extends State<LiveRoomBroadcastScreen> {
       } catch (_) {
         // Device-specific WebRTC implementations may not expose bitrate controls.
       }
-      await _markBroadcastStage('إنشاء عرض SDP وتجهيز ICE');
+      await _markBroadcastStage('بدء إنشاء عرض SDP عبر WebRTC');
       final offer = await peer.createOffer();
+      await _markBroadcastStage('تم إنشاء عرض SDP؛ تثبيت الوصف المحلي');
       final local = await _setLocalDescriptionAndWait(peer, offer);
+      await _markBroadcastStage('تم تثبيت الوصف المحلي؛ فحص وصف ICE');
       final mid = _audioMidFromSdp(local.sdp);
       if (mid == null || local.sdp == null) {
         throw Exception('تعذر تحديد مسار الميكروفون لإرساله إلى خادم البث.');
