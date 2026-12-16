@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:just_audio/just_audio.dart';
@@ -651,10 +652,12 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
     const deep = Color(0xFF17152F);
     const gold = Color(0xFFFFB547);
     return Scaffold(
-      backgroundColor: theme.brightness == Brightness.dark
-          ? const Color(0xFF11101B) : const Color(0xFFF6F5FB),
+      backgroundColor: const Color(0xFF080B18),
       appBar: AppBar(
-        title: const Text('HALAWIN LIVE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+        backgroundColor: const Color(0xFF080B18),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        title: const Text('HALAWIN LIVE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.4, color: Color(0xFF35F4E2))),
         centerTitle: true,
         actions: [
           IconButton(
@@ -667,19 +670,22 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 22),
               children: [
                 Container(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(19),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
                       begin: Alignment.topRight,
                       end: Alignment.bottomLeft,
-                      colors: [Color(0xFF30245E), Color(0xFF17152F), Color(0xFF241B43)],
+                      colors: [Color(0xFF17152F), Color(0xFF090D1C), Color(0xFF142A3A)],
                     ),
-                    borderRadius: BorderRadius.circular(26),
-                    border: Border.all(color: violet.withValues(alpha: .42)),
-                    boxShadow: [BoxShadow(color: violet.withValues(alpha: .16), blurRadius: 24, offset: const Offset(0, 10))],
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(color: const Color(0xFF35F4E2).withValues(alpha: .32), width: 1.1),
+                    boxShadow: [
+                      BoxShadow(color: const Color(0xFF35F4E2).withValues(alpha: .10), blurRadius: 34, spreadRadius: 1, offset: const Offset(0, 12)),
+                      BoxShadow(color: violet.withValues(alpha: .13), blurRadius: 28, offset: const Offset(0, 8)),
+                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -739,66 +745,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       ],
                       const SizedBox(height: 10),
                       SizedBox(
-                        height: 150,
-                        child: Center(
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Container(
-                                width: 146,
-                                height: 146,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [Color(0xFF8D70F5), Color(0xFF33245F), Color(0xFF35F4E2)],
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(color: violet.withValues(alpha: .42), blurRadius: 30, spreadRadius: 3),
-                                    BoxShadow(color: const Color(0xFF35F4E2).withValues(alpha: .18), blurRadius: 34, offset: const Offset(8, 12)),
-                                  ],
-                                  border: Border.all(color: Colors.white.withValues(alpha: .55), width: 1.4),
-                                ),
-                              ),
-                              Container(
-                                width: 116,
-                                height: 116,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: deep.withValues(alpha: .78),
-                                  border: Border.all(color: Colors.white.withValues(alpha: .24), width: 1.2),
-                                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .28), blurRadius: 18, offset: const Offset(0, 9))],
-                                ),
-                              ),
-                              Container(
-                                width: 78,
-                                height: 78,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [Color(0xFF9479FF), Color(0xFF4E35A1), Color(0xFF20183F)],
-                                  ),
-                                  border: Border.all(color: Colors.white.withValues(alpha: .7), width: 1.5),
-                                  boxShadow: [BoxShadow(color: violet.withValues(alpha: .55), blurRadius: 22, spreadRadius: 2)],
-                                ),
-                                child: const Icon(Icons.mic_rounded, color: Colors.white, size: 35),
-                              ),
-                              Positioned(
-                                left: 18,
-                                top: 44,
-                                child: Icon(Icons.graphic_eq_rounded, color: const Color(0xFF35F4E2).withValues(alpha: .95), size: 25),
-                              ),
-                              Positioned(
-                                right: 18,
-                                bottom: 42,
-                                child: Icon(Icons.graphic_eq_rounded, color: gold.withValues(alpha: .95), size: 23),
-                              ),
-                            ],
-                          ),
-                        ),
+                        height: 214,
+                        child: Center(child: _LivePulseOrb(active: live)),
                       ),
                       const SizedBox(height: 12),
                       Row(
@@ -1039,7 +987,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                 decoration: BoxDecoration(
                   color: const Color(0xFF17182D),
-                  border: Border(top: BorderSide(color: Colors.white24)),
+                  border: Border(top: BorderSide(color: const Color(0xFF35F4E2).withValues(alpha: .25))),
                   boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 16, offset: Offset(0, -4))],
                 ),
                 child: Row(children: [
@@ -1058,7 +1006,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                         hintStyle: const TextStyle(color: Colors.white54),
                         counterText: '',
                         filled: true,
-                        fillColor: const Color(0xFF292A42),
+                        fillColor: const Color(0xFF1A2639),
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
                         suffixIcon: IconButton(
@@ -1076,7 +1024,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     icon: const Icon(Icons.card_giftcard_rounded, color: Color(0xFFFFC65C), size: 27),
                   ),
                   Material(
-                    color: const Color(0xFF292A42),
+                    color: const Color(0xFF1A2639),
                     shape: const CircleBorder(),
                     child: IconButton(
                       tooltip: 'إرسال قلب',
@@ -1109,3 +1057,142 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
   }
 
 }
+
+
+class _LivePulseOrb extends StatefulWidget {
+  const _LivePulseOrb({required this.active});
+  final bool active;
+
+  @override
+  State<_LivePulseOrb> createState() => _LivePulseOrbState();
+}
+
+class _LivePulseOrbState extends State<_LivePulseOrb> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2600),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const cyan = Color(0xFF35F4E2);
+    const purple = Color(0xFF8D70F5);
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final phase = _controller.value;
+        return SizedBox(
+          width: 214,
+          height: 214,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              for (var i = 0; i < 3; i++)
+                Transform.scale(
+                  scale: .58 + (((phase + i / 3) % 1) * .55),
+                  child: Container(
+                    width: 154,
+                    height: 154,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: cyan.withValues(alpha: (1 - ((phase + i / 3) % 1)) * (widget.active ? .48 : .19)),
+                        width: 1.3,
+                      ),
+                      boxShadow: [
+                        BoxShadow(color: cyan.withValues(alpha: widget.active ? .07 : .025), blurRadius: 18, spreadRadius: 2),
+                      ],
+                    ),
+                  ),
+                ),
+              Container(
+                width: 158,
+                height: 158,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const SweepGradient(colors: [cyan, purple, Color(0xFF30205C), cyan]),
+                  boxShadow: [
+                    BoxShadow(color: cyan.withValues(alpha: widget.active ? .28 : .12), blurRadius: 34, spreadRadius: 3),
+                    BoxShadow(color: purple.withValues(alpha: .2), blurRadius: 42, offset: const Offset(8, 12)),
+                  ],
+                ),
+              ),
+              Container(
+                width: 139,
+                height: 139,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+                    colors: [Color(0xFF202C48), Color(0xFF080D1C), Color(0xFF19223D)]),
+                  border: Border.all(color: Colors.white.withValues(alpha: .62), width: 1.5),
+                ),
+              ),
+              Container(
+                width: 94,
+                height: 94,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+                    colors: [Color(0xFF6D54B9), Color(0xFF22204A), Color(0xFF102E3A)]),
+                  border: Border.all(color: cyan.withValues(alpha: .8), width: 1.2),
+                  boxShadow: [BoxShadow(color: cyan.withValues(alpha: .24), blurRadius: 25, spreadRadius: 1)],
+                ),
+                child: const Icon(Icons.mic_rounded, color: Colors.white, size: 43),
+              ),
+              Positioned(
+                left: 9,
+                child: _WavePill(phase: phase, active: widget.active),
+              ),
+              Positioned(
+                right: 9,
+                child: _WavePill(phase: (phase + .45) % 1, active: widget.active),
+              ),
+              Positioned(
+                top: 15,
+                right: 47,
+                child: Icon(Icons.auto_awesome, color: cyan.withValues(alpha: .75 + .25 * (1 - phase)), size: 17),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _WavePill extends StatelessWidget {
+  const _WavePill({required this.phase, required this.active});
+  final double phase;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 23,
+      height: 62,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: List.generate(3, (i) {
+          final h = active ? 12 + 35 * (.5 + .5 * math.sin((phase * math.pi * 2) + i * 1.5)) : 8.0;
+          return Container(
+            width: 3.5,
+            height: h,
+            decoration: BoxDecoration(
+              color: i == 1 ? const Color(0xFF35F4E2) : const Color(0xFF9B86F7),
+              borderRadius: BorderRadius.circular(5),
+              boxShadow: [BoxShadow(color: const Color(0xFF35F4E2).withValues(alpha: .35), blurRadius: 7)],
+            ),
+          );
+        }),
+      ),
+    );
+  }
+}
+
