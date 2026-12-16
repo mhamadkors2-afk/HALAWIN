@@ -835,6 +835,19 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     final badgeColor = Color(int.tryParse(rawBadgeColor.replaceFirst('#', 'FF'), radix: 16) ?? 0xFF7548E8);
                     final styleKey = comment['membership_comment_style']?.toString() ?? 'standard';
                     final frameKey = comment['comment_frame_key']?.toString() ?? 'standard';
+                    final commentAsset = switch (frameKey) {
+                      'gold' => 'assets/live_room/comments/comment_gold.png',
+                      'crystal' => 'assets/live_room/comments/comment_crystal.png',
+                      'neon' => 'assets/live_room/comments/comment_neon.png',
+                      _ => null,
+                    };
+                    final profileAssetKey = profileFrameKey == 'none' ? frameKey : profileFrameKey;
+                    final profileFrameAsset = switch (profileAssetKey) {
+                      'gold' => 'assets/live_room/frames/frame_gold.png',
+                      'crystal' => 'assets/live_room/frames/frame_crystal.png',
+                      'neon' => 'assets/live_room/frames/frame_neon.png',
+                      _ => null,
+                    };
                     final profileFrameKey = comment['profile_frame_key']?.toString() ?? 'none';
                     final frameColor = switch (frameKey) {
                       'royal' => const Color(0xFFFFB547),
@@ -871,7 +884,10 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       decoration: BoxDecoration(
-                        gradient: hasCommentFrame ? frameGradient : null,
+                        image: hasCommentFrame && commentAsset != null
+                            ? DecorationImage(image: AssetImage(commentAsset), fit: BoxFit.fill)
+                            : null,
+                        gradient: hasCommentFrame && commentAsset == null ? frameGradient : null,
                         color: hasCommentFrame ? null : (isPremium && styleKey != 'standard' ? badgeColor.withValues(alpha: .07) : Colors.transparent),
                         borderRadius: BorderRadius.circular(17),
                         border: Border.all(
@@ -889,25 +905,39 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            width: 40, height: 40, padding: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: profileFrameKey == 'none' ? null : LinearGradient(colors: switch (profileFrameKey) {
-                                'royal' => const [Color(0xFFFFD978), Color(0xFF9B6B22), Color(0xFFFFE7A8)],
-                                'aurora' => const [Color(0xFF35F4E2), Color(0xFF7548E8), Color(0xFFB7A1FF)],
-                                'gold' => const [Color(0xFFFFE6A0), Color(0xFFB57A20), Color(0xFFFFD36B)],
-                                _ => const [Color(0xFFC9A7FF), Color(0xFF7548E8), Color(0xFF4A2B9A)],
-                              }),
-                              border: profileFrameKey == 'none' ? Border.all(color: violet.withValues(alpha: .18)) : Border.all(color: Colors.white.withValues(alpha: .72), width: 1.1),
-                              boxShadow: profileFrameKey == 'none' ? null : [
-                                BoxShadow(color: violet.withValues(alpha: .22), blurRadius: 11, spreadRadius: 1, offset: const Offset(0, 3)),
-                                BoxShadow(color: Colors.white.withValues(alpha: .38), blurRadius: 2, offset: const Offset(-1, -1)),
+                          SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.all(3),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      gradient: profileFrameKey == 'none' ? null : LinearGradient(colors: switch (profileFrameKey) {
+                                        'royal' => const [Color(0xFFFFD978), Color(0xFF9B6B22), Color(0xFFFFE7A8)],
+                                        'aurora' => const [Color(0xFF35F4E2), Color(0xFF7548E8), Color(0xFFB7A1FF)],
+                                        'gold' => const [Color(0xFFFFE6A0), Color(0xFFB57A20), Color(0xFFFFD36B)],
+                                        _ => const [Color(0xFFC9A7FF), Color(0xFF7548E8), Color(0xFF4A2B9A)],
+                                      }),
+                                      border: profileFrameKey == 'none' ? Border.all(color: violet.withValues(alpha: .18)) : Border.all(color: Colors.white.withValues(alpha: .72), width: 1.1),
+                                      boxShadow: profileFrameKey == 'none' ? null : [
+                                        BoxShadow(color: violet.withValues(alpha: .22), blurRadius: 11, spreadRadius: 1, offset: const Offset(0, 3)),
+                                        BoxShadow(color: Colors.white.withValues(alpha: .38), blurRadius: 2, offset: const Offset(-1, -1)),
+                                      ],
+                                    ),
+                                    child: const CircleAvatar(
+                                      backgroundColor: Color(0xFFEEE8FF),
+                                      child: Icon(Icons.person_rounded, color: violet, size: 18),
+                                    ),
+                                  ),
+                                ),
+                                if (profileFrameAsset != null)
+                                  Image.asset(profileFrameAsset, fit: BoxFit.contain,
+                                    errorBuilder: (_, __, ___) => const SizedBox.shrink()),
                               ],
-                            ),
-                            child: const CircleAvatar(
-                              backgroundColor: Color(0xFFEEE8FF),
-                              child: Icon(Icons.person_rounded, color: violet, size: 18),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -993,27 +1023,41 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                 ),
                 child: Row(children: [
                   Expanded(
-                    child: TextField(
-                      controller: _comment,
-                      enabled: allowComments && !_commentBanned,
-                      maxLength: 500,
-                      minLines: 1,
-                      maxLines: 1,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _sendComment(),
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
-                      decoration: InputDecoration(
-                        hintText: _commentBanned ? 'التعليق موقوف لحسابك' : 'اكتب تعليقك...',
-                        hintStyle: const TextStyle(color: Colors.white54),
-                        counterText: '',
-                        filled: true,
-                        fillColor: const Color(0xFF1A2639),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
-                        suffixIcon: IconButton(
-                          tooltip: 'إرسال التعليق',
-                          onPressed: _sendingComment || !allowComments || _commentBanned ? null : _sendComment,
-                          icon: Icon(_sendingComment ? Icons.hourglass_top_rounded : Icons.send_rounded, color: const Color(0xFF35F4E2), size: 19),
+                    child: Container(
+                      height: 54,
+                      padding: const EdgeInsetsDirectional.only(start: 15, end: 7, top: 3, bottom: 3),
+                      decoration: const BoxDecoration(
+                        image: DecorationImage(
+                          image: AssetImage('assets/live_room/ui/comment_input.png'),
+                          fit: BoxFit.fill,
+                        ),
+                      ),
+                      child: TextField(
+                        controller: _comment,
+                        enabled: allowComments && !_commentBanned,
+                        maxLength: 500,
+                        minLines: 1,
+                        maxLines: 1,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => _sendComment(),
+                        style: const TextStyle(color: Colors.white, fontSize: 14),
+                        decoration: InputDecoration(
+                          hintText: _commentBanned ? 'التعليق موقوف لحسابك' : 'اكتب تعليقك...',
+                          hintStyle: const TextStyle(color: Colors.white70),
+                          counterText: '',
+                          filled: false,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                          border: InputBorder.none,
+                          suffixIconConstraints: const BoxConstraints.tightFor(width: 42, height: 42),
+                          suffixIcon: IconButton(
+                            tooltip: 'إرسال التعليق',
+                            padding: EdgeInsets.zero,
+                            onPressed: _sendingComment || !allowComments || _commentBanned ? null : _sendComment,
+                            icon: _sendingComment
+                                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                                : Image.asset('assets/live_room/ui/send_button.png', width: 36, height: 36, fit: BoxFit.contain,
+                                    errorBuilder: (_, __, ___) => const Icon(Icons.send_rounded, color: Color(0xFF35F4E2), size: 20)),
+                          ),
                         ),
                       ),
                     ),
