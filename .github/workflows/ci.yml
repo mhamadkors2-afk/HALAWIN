@@ -265,14 +265,17 @@ jobs:
         run: flutter build apk --debug
       - name: Build split Admin APKs for each ARM architecture
         working-directory: apps/admin_android
-        run: flutter build apk --release --target-platform android-arm,android-arm64
+        run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
       - name: Verify ARM Admin release APK signatures
         working-directory: apps/admin_android
         run: |
           set -euo pipefail
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)"
           test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
+          for APK in build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk build/app/outputs/flutter-apk/app-arm64-v8a-release.apk; do
+            test -s "$APK"
+            "$APKSIGNER" verify --verbose --print-certs "$APK"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: halawin-admin-android-debug
