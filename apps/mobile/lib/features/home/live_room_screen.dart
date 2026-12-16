@@ -514,6 +514,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         await widget.auth.subscribeLiveRoomComments(
           onComment: _handleLiveComment,
           onBan: _handleCommentBan,
+          onGift: _handleLiveGift,
+          onReaction: _handleLiveReaction,
         );
       } else if (!isLive && wasLive) {
         await widget.auth.unsubscribeLiveRoomComments();
@@ -632,7 +634,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
         quantity: quantity,
         idempotencyKey: 'room-gift-${gift['code']}-${DateTime.now().microsecondsSinceEpoch}',
       );
-      await _refresh();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('أرسلت الهدية مقابل ${result['gift']?['total_tokens'] ?? ''} توكنز.')));
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
