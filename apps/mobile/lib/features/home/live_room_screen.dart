@@ -837,6 +837,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     final frameKey = comment['comment_frame_key']?.toString() ?? 'standard';
                     final commentAsset = switch (frameKey) {
                       'gold' => 'assets/live_room/comments/comment_gold.png',
+                      'royal' => 'assets/live_room/comments/comment_gold.png',
+                      'ornate' => 'assets/live_room/comments/comment_gold.png',
                       'crystal' => 'assets/live_room/comments/comment_crystal.png',
                       'neon' => 'assets/live_room/comments/comment_neon.png',
                       _ => null,
@@ -844,6 +846,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen> {
                     final profileAssetKey = profileFrameKey == 'none' ? frameKey : profileFrameKey;
                     final profileFrameAsset = switch (profileAssetKey) {
                       'gold' => 'assets/live_room/frames/frame_gold.png',
+                      'royal' => 'assets/live_room/frames/frame_gold.png',
+                      'ornate' => 'assets/live_room/frames/frame_gold.png',
                       'crystal' => 'assets/live_room/frames/frame_crystal.png',
                       'neon' => 'assets/live_room/frames/frame_neon.png',
                       _ => null,
